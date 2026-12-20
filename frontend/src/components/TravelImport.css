@@ -1,0 +1,51 @@
+.travel-import { display:grid; grid-template-columns:minmax(0,1fr); gap:16px; overflow-wrap:anywhere; }
+.travel-import .import-modes,.travel-import .import-samples { display:flex; flex-wrap:wrap; gap:6px; }
+.travel-import button { display:flex; align-items:center; justify-content:center; gap:6px; min-height:44px;
+  flex:1; border-radius:9px; color:#daf0fa; background:#142d3a; border:1px solid #365763;
+  font:600 .9375rem/1.4 var(--font-main); cursor:pointer; padding:8px; }
+.travel-import button:disabled { opacity:.65; cursor:default; }
+.travel-import button[aria-pressed=true], .travel-import button:hover { color:#a4f5e9; background:#16444a; border-color:#6cdbca; }
+.travel-import .import-samples button { font-size:.875rem; flex:1 1 5rem; }
+.travel-import p,.travel-import small { font:.875rem/1.6 var(--font-main); color:#bbd3df; margin:0; }
+.travel-import label { display:grid; gap:7px; min-width:0; }
+.travel-import textarea { background:#06151f; border:1px solid #3b5969; border-radius:9px; padding:10px;
+  font:1rem/1.5 var(--font-main); box-sizing:border-box; width:100%; min-height:88px; resize:vertical; color:#f2fcfc; }
+.travel-import textarea::placeholder { color:#92aebd; }
+.travel-import summary { padding-block:6px; cursor:pointer; color:#85e3d5; }
+.travel-import details textarea { min-height:190px; }
+.travel-import .route-file { flex-direction:column; min-height:106px; border:1px dashed #66aeaa; }
+.travel-import .route-file[data-drag=true] { background:#19525c; }
+.travel-import .route-errors p { color:#ffc1b3; }
+.travel-import .import-ok { color:#95eed5; }
+.travel-import .route-check { display:grid; gap:10px; min-width:0; }
+.route-check h3 { margin:0; font-size:16px; }
+.route-check ol { list-style:none; margin:0; padding:0; max-height:32dvh; overflow-y:auto; }
+.route-check li { padding:10px; display:grid; gap:4px; background:#132c38; border-bottom:1px solid #31525c; }
+.travel-import .duplicate-choice { display:flex; align-items:center; min-height:44px; color:#ffd79e; }
+.travel-import .duplicate-choice input { width:19px; height:19px; flex:none; accent-color:#83e7da; }
+.travel-import .commit-routes,.travel-import .copy-itinerary { background:#88e9d9; color:#082528; }
+.travel-import .commit-routes:hover,.travel-import .copy-itinerary:hover { color:white; }
+.travel-import .route-errors { max-height:32dvh; overflow-y:auto; }
+.travel-import input[hidden] {display:none;}
+
+.import-feedback:not(:empty) { display:grid; gap:10px; scroll-margin:12px; }
+.route-check summary {min-height:24px;font-size:14px;}
+.import-feedback:empty {display:none;}
+
+
+.travel-import .sheet-guide { display:grid; gap:10px; }
+.sheet-guide dl {
+  margin:0; display:grid; grid-template-columns:auto minmax(0,1fr);
+  gap:8px 14px; font-size:.9375rem; line-height:1.55;
+}
+.sheet-guide dt { color:#8ee7da; font-weight:600; }
+.sheet-guide dd { margin:0; }
+.travel-import .route-file { padding:16px; gap:8px; }
+.travel-import .route-check li { padding:14px; gap:6px; }
+.travel-import .route-check li + li { margin-top:4px; }
+.travel-import .route-check span { font-variant-numeric:tabular-nums; }
+.travel-import .route-errors p + p { margin-top:8px; }
+@media (max-width:380px) {
+  .travel-import .import-samples button { padding-inline:4px; gap:4px; }
+  .sheet-guide dl { column-gap:10px; }
+}

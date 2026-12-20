@@ -33,6 +33,16 @@ export function createManagementAdapters(client) {
         });
         return data;
       },
+      async template() {
+        return (await client.get('/data/template.xlsx', { responseType: 'blob' })).data;
+      },
+      async routes(file, save = false, includeDuplicates = false) {
+        const body = new FormData();
+        body.append('file', file, file.name);
+        return (await client.post('/data/routes', body, {
+          params: { save, include_duplicates: includeDuplicates }, timeout: 60000
+        })).data;
+      },
       async importFile(file) {
         if (/\.csv$/i.test(file.name)) {
           const body = new FormData();

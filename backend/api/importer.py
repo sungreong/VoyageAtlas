@@ -9,6 +9,11 @@ from typing import List
 from datetime import date
 from sqlalchemy.orm import selectinload
 from utils.route_csv import import_csv_rows
+from utils.route_excel import template, MIME
+from utils.import_plan import CITIES, plan_import
+from fastapi.responses import StreamingResponse
+from xml.etree.ElementTree import ParseError
+import csv
 
 router = APIRouter(prefix="/data", tags=["data"])
 
@@ -135,3 +140,25 @@ async def import_json(file: UploadFile = File(...), session: Session = Depends(g
     session.commit()
     
     return {"message": f"Successfully imported {imported_count} trips."}
+
+
+@router.get("/template.xlsx")
+def workbook_template():
+    return StreamingResponse(template(CITIES), media_type=MIME,
+        headers={"Content-Disposition": "attachment; filename=voyage_routes_template.xlsx"})
+
+
+@router.post("/routes")
+def import_routes(file: UploadFile = File(...), save: bool = False, include_duplicates: bool = False,
+                  session: Session = Depends(get_session)):
+    raw = file.file.read(5 * 1024 * 1024 + 1)
+    if len(raw) > 5 * 1024 * 1024:
+        raise HTTPException(413, "파일을 5MB 이하로 나눠 주세요.")
+    try:
+        return plan_import(raw, file.filename or "", session, save, include_duplicates)
+    except json.JSONDecodeError as exc:
+        raise HTTPException(422, f"JSON {exc.lineno}행 {exc.colno}열의 따옴표와 쉼표를 확인하세요.") from exc
+    except (UnicodeError, csv.Error, ParseError, RecursionError) as exc:
+        raise HTTPException(422, "파일 형식이나 UTF-8 인코딩을 확인하세요.") from exc
+    except ValueError as exc:
+        raise HTTPException(422, str(exc)) from exc

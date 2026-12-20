@@ -34,6 +34,16 @@ To log your own trip, choose **Add trip (여행 추가)**, enter the starting ci
 
 ![Starship side view at sunrise on a sample flight from Seoul to Tokyo](docs/screenshots/sunrise-playback.jpg)
 
+## Import from Excel or an AI assistant
+
+Open **Tools → Export / Import → Import (가져오기)**. With an empty travel log, you can also use the import button on the home screen.
+
+- **Excel and files (엑셀·파일)** offers a workbook template. Enter one leg per row on the `Routes` sheet or paste cells with the header row. Supply coordinates for places missing from the built-in city list.
+- **Write with AI (AI로 작성)** creates a prompt from your notes. Remove contact details and booking references first. Copy the prompt into your preferred assistant, then paste its JSON response back into VoyageAtlas. If validation fails, copy the correction prompt into the same conversation.
+- **Review before saving** to check dates, coordinates, and travel modes. Trips matching a title and all its legs are skipped by default. Resolve row errors before saving new trips.
+
+Each import supports up to 5 MB and 2,000 legs. Use `.xlsx` files and replace formulas with values. The importer skips packing lists and other sheets.
+
 ## Travel passport and stamp catalog
 
 Collect separate city and country stamps. A visit to Tokyo gives you Tokyo Tower for the city and Mount Fuji for Japan. On a return visit, select the stamp and choose a visit date to see that particular journey.

@@ -21,7 +21,7 @@ export default function AtlasHome({ empty, count, distance, onAdd, onImport, sta
             <h1>다녀온 곳을 <br/>지구본 위에.</h1>
             <p>지구본에서 도착지를 누르거나<br/>두 도시를 입력해 첫 여행을 남겨 보세요.</p>
             <button className="atlas-start" onClick={onAdd}>첫 여행 기록하기 <ArrowRight size={19}/></button>
-            <button className="atlas-import" onClick={onImport}><FileUp size={16}/> CSV · JSON 가져오기</button>
+            <button className="atlas-import" onClick={onImport}><FileUp size={16}/> 엑셀 · AI로 가져오기</button>
           </section>)}
     </div>
   );

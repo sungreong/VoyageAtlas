@@ -20,8 +20,7 @@ import shutil
 from utils.media_analyzer import analyze_media
 from utils.clustering import cluster_media_to_suggestions
 from utils.media_utils import get_media_type
-import pandas as pd
-from io import BytesIO
+from utils.route_excel import export_excel
 
 def get_s3_client():
     endpoint = os.getenv('MINIO_ENDPOINT', 'http://minio:9000')
@@ -647,6 +646,8 @@ def build_basic_export_data(trips_with_events):
                 "date": event.start_datetime.isoformat(),
                 "journal": event.journal,
                 "timing": event.timing,
+                "title": event.title,
+                "note": event.note,
                 "transport": event.transport
             }
             trip_data["routes"].append(route)
@@ -712,84 +713,12 @@ def build_detailed_export_data(trips_with_events, session):
     return result
 
 def export_to_excel_basic(data):
-    """Convert basic export data to Excel BytesIO"""
-    rows = []
-    for trip in data["trips"]:
-        for route in trip["routes"]:
-            rows.append({
-                "Trip Title": trip["trip_title"],
-                "From": route["from"],
-                "To": route["to"],
-                "From Latitude": route["from_lat"],
-                "From Longitude": route["from_lng"],
-                "To Latitude": route["to_lat"],
-                "To Longitude": route["to_lng"],
-                "Date": route["date"],
-                "Transport": route["transport"]
-            })
+    return export_excel(data, detailed=False)
 
-    df = pd.DataFrame(rows)
-
-    output = BytesIO()
-    with pd.ExcelWriter(output, engine='openpyxl') as writer:
-        df.to_excel(writer, sheet_name='Routes', index=False)
-
-    output.seek(0)
-    return output
 
 def export_to_excel_detailed(data):
-    """Convert detailed export data to multi-sheet Excel"""
-    # Sheet 1: Trips
-    trip_rows = []
-    for trip in data["trips"]:
-        trip_rows.append({
-            "Trip ID": trip["trip_id"],
-            "Title": trip["trip_title"],
-            "Description": trip.get("trip_description"),
-            "Note": trip.get("trip_note"),
-            "Cost": trip.get("trip_cost"),
-            "Created At": trip["created_at"]
-        })
+    return export_excel(data, detailed=True)
 
-    # Sheet 2: Routes
-    route_rows = []
-    for trip in data["trips"]:
-        for route in trip["routes"]:
-            route_rows.append({
-                "Trip Title": trip["trip_title"],
-                "Event ID": route["event_id"],
-                "Event Title": route["title"],
-                "From": route["from"],
-                "To": route["to"],
-                "From Latitude": route["from_lat"],
-                "From Longitude": route["from_lng"],
-                "To Latitude": route["to_lat"],
-                "To Longitude": route["to_lng"],
-                "Date": route["date"],
-                "Transport": route["transport"],
-                "Note": route.get("note")
-            })
-
-    # Sheet 3: Preparations
-    prep_rows = []
-    for trip in data["trips"]:
-        for prep in trip.get("preparations", []):
-            prep_rows.append({
-                "Trip Title": trip["trip_title"],
-                "Category": prep["category"],
-                "Item": prep["item"],
-                "Checked": prep["checked"]
-            })
-
-    output = BytesIO()
-    with pd.ExcelWriter(output, engine='openpyxl') as writer:
-        pd.DataFrame(trip_rows).to_excel(writer, sheet_name='Trips', index=False)
-        pd.DataFrame(route_rows).to_excel(writer, sheet_name='Routes', index=False)
-        if prep_rows:
-            pd.DataFrame(prep_rows).to_excel(writer, sheet_name='Preparations', index=False)
-
-    output.seek(0)
-    return output
 
 @router.get("/export/enhanced")
 def export_enhanced(
