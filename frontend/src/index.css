@@ -55,3 +55,17 @@ button {
   align-items: center;
   justify-content: center;
 }
+
+
+/* Keep Korean words intact while allowing long filenames and place names to fit. */
+:is(.manager-overlay, .trip-dashboard-overlay, .odyssey-overlay, .export-import-modal) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+:is(.manager-overlay, .trip-dashboard-overlay, .odyssey-overlay, .export-import-modal) :is(button, textarea, input) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+:is(.manager-overlay, .trip-dashboard-overlay, .odyssey-overlay, .export-import-modal) p {
+  text-wrap: pretty;
+}

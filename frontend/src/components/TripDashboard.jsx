@@ -206,7 +206,7 @@ const TripDashboard = ({ voyage, trip, initialStop, onClose, onRefresh, onFocusL
           setIsEditing(false); // Trigger App-level re-fetch to update derived 'selectedTrip'
       } catch (err) {
           console.error("Failed to save trip details", err);
-          setDashboardNotice("변경사항을 저장하지 못했어요. 다시 시도하세요.");
+          setDashboardNotice("변경 사항을 저장하지 못했어요. 다시 시도하세요.");
       } finally { setSavingOverview(false); }
   };
 

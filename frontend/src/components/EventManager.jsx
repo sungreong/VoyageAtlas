@@ -65,9 +65,9 @@ export default function EventManager({ voyage, trips, status, onClose, onRefresh
         </select>
         <button type="button" className="log-direction" onClick={() => { setAscending(!ascending); go(0); }}>
           {ascending ? <ArrowUp size={15}/> : <ArrowDown size={15}/>}
-          {sort === 'start' || sort === 'created' ? (ascending ? '오래된순' : '최신순') : (ascending ? '오름차순' : '내림차순')}
+          {sort === 'start' || sort === 'created' ? (ascending ? '오래된 순' : '최신순') : (ascending ? '오름차순' : '내림차순')}
         </button>
-        <small role="status">{query && `${results.length}개 검색됨`}</small>
+        <small role="status">{query && `검색 결과 ${results.length}개`}</small>
       </div>
       {notice && <p role="alert">{notice}</p>}
       {status === 'error' && <p role="alert">목록을 갱신하지 못했어요. <button onClick={onRefresh}>다시 시도</button></p>}
