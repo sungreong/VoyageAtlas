@@ -1,127 +1,67 @@
+![VoyageAtlas — an arctic fox holding an open travel passport on a miniature globe](docs/voyageatlas-cover.png)
+
+[한국어](README.md) · [Setup and troubleshooting](docs/SETUP.en.md) · [Sample trip](sample_trip.csv) · [Playback demo](docs/voyageatlas-simulation-2026-06-15T13-02-31-657Z.gif)
+
 # VoyageAtlas
 
-[한국어](README.md) · [Setup Guide](docs/SETUP.en.md)
+**Keep a travel journal and replay your journeys on a 3D globe.** Follow a flight between cities, add photos and notes at each stop, and open a passport stamp to revisit the day you arrived.
 
-VoyageAtlas is a travel archive app designed to make personal travel history beautiful and intuitive on a 3D globe.
+## Run locally
 
-You can record trips as `Odyssey` entries, connect city-to-city routes, attach photos, videos, and panorama media, and replay the whole journey as a spatial story on Earth.
+Start Docker with Docker Compose installed, then run the commands below. If you already have a checkout, run just the last command from the project root.
 
-## Screenshots
-
-### Main Globe
-
-The globe stays central while route scope, playback, continent jump, simulation export, and secondary tools start in compact collapsed states.
-
-![VoyageAtlas main globe](docs/screenshots/readme-main-globe.png)
-
-### Simulation Playback
-
-Replay filtered journeys on the globe and export them as Globe/Aerial simulation videos.
-
-![VoyageAtlas simulation playback](docs/voyageatlas-simulation-2026-06-15T13-02-31-657Z.gif)
-
-### Odyssey Creation
-
-Create an Odyssey by entering the trip name, origin city, dates, and stop sequence.
-
-![VoyageAtlas Odyssey creation](docs/screenshots/readme-create-odyssey.png)
-
-### Journey Log
-
-Review saved journeys, compare leg counts and distance, and jump into trip management.
-
-![VoyageAtlas Journey Log](docs/screenshots/readme-journey-log.png)
-
-### Globe Theme And Recommendations
-
-Open `TOOLS`, then tune globe style, route shape, city markers, and recommended destination layers.
-
-![VoyageAtlas globe theme settings](docs/screenshots/readme-globe-theme.png)
-
-## Core Values
-
-- Make travel logging feel effortless.
-- Make recorded journeys feel alive on the globe.
-- Prioritize the globe experience over feature clutter.
-
-## Highlights
-
-- **3D Globe Journey View**: Show visited cities, route arcs, and air/sea/ground travel paths on a 3D globe.
-- **Animated Playback**: Replay journeys with aircraft, Starship, ship, train, ground vehicle, and other visual modes.
-- **Odyssey Management**: Create multi-stop trips and manage them through the Journey Log and Dashboard.
-- **Media Archive**: Attach photos, videos, and 360-degree panorama images to travel events.
-- **Simulation Export**: Record filtered journeys as Globe/Aerial playback videos and download them.
-- **Recommendation Layer**: Show unvisited major cities and resort destinations using `Global Top N` or `Country Top N`.
-- **Data Tools**: Import/export CSV travel data and manage local records.
-
-## Quick Start
-
-Start Docker Desktop, then run:
-
-```powershell
-.\scripts\start.ps1
+```sh
+git clone https://github.com/sungreong/VoyageAtlas.git
+cd VoyageAtlas
+docker compose up -d --build
 ```
 
-macOS / Linux:
+[Open VoyageAtlas](http://localhost:3333) · [API docs](http://localhost:8888/docs) · [MinIO console](http://localhost:9991)
 
-```bash
-chmod +x scripts/start.sh
-./scripts/start.sh
-```
+> **Before uploading personal photos**
+>
+> The default configuration is for local development. Anyone who can reach MinIO and knows a file URL can view that file without signing in. Change the bucket access policy and default credentials before exposing the app to a network.
 
-URLs:
+### Try Seoul → Tokyo → Paris
 
-- App: [http://localhost:3333](http://localhost:3333)
-- API docs: [http://localhost:8888/docs](http://localhost:8888/docs)
-- MinIO console: [http://localhost:9991](http://localhost:9991)
+The interface uses Korean labels. Look for the text in parentheses as you follow along.
 
-For installation details, verification steps, and troubleshooting, see the [Setup Guide](docs/SETUP.en.md).
+1. Open **Tools (도구) → Export / Import (내보내기 / 가져오기)** and import [sample_trip.csv](sample_trip.csv) from the repository. It creates one trip with two legs.
+2. Press **Play (재생)** below the globe. Use **Side tracking (측면 추적)** to follow the vehicle or **Full leg (구간 전체 보기)** to see both cities.
+3. Open **Tools → Passport & stats (여권 · 통계) → Travel passport (여행 여권)**. Tokyo and Paris each earn a stamp because they are arrival cities. Select a stamp to open the trip or locate the stop on the globe.
 
-## User Flow
+To log your own trip, choose **Add trip (여행 추가)**, enter the starting city and dates, and select a transport mode for each leg. If you know your departure and arrival times, enter them and choose **Tools → Day and night (낮과 밤) → Trip time (여행 시각)** to replay the changing light.
 
-1. Create an Odyssey with `ADD TRAVEL`.
-2. Enter origin, destination, dates, and transport type.
-3. Replay the route on the globe and adjust camera, speed, and vehicle mode.
-4. Upload photos, videos, and panoramas from the Journey Log or Dashboard.
-5. Open `TOOLS` only when you need Calendar, Manage, Portability, Stats, or `GLOBE THEME`.
-6. Expand continent jump or simulation export only when needed so the globe stays spacious.
-7. Filter the journey scope and export it as a simulation video.
+![Starship side view at sunrise on a sample flight from Seoul to Tokyo](docs/screenshots/sunrise-playback.jpg)
 
-## Architecture
+## Travel passport and stamp catalog
 
-```text
-Docker Stack
-├── Frontend  React / Vite   -> localhost:3333  (container: 5173)
-├── Backend   FastAPI        -> localhost:8888  (container: 8000)
-└── MinIO     S3-compatible  -> localhost:9999  (console: 9991)
-```
+Collect separate city and country stamps. A visit to Tokyo gives you Tokyo Tower for the city and Mount Fuji for Japan. On a return visit, select the stamp and choose a visit date to see that particular journey.
 
-## Tech Stack
+![Stamp catalog showing dates for places visited and previews for other destinations](docs/screenshots/passport-catalog.jpg)
 
-- Frontend: React 18, Vite, react-globe.gl, Three.js, lucide-react, photo-sphere-viewer, Axios
-- Backend: FastAPI, SQLAlchemy/SQLModel, SQLite, pandas, boto3, Pillow, geopy
-- Infrastructure: Docker Compose, MinIO
+- **Stamp catalog (도장 도감)** lets you search 260 country and region codes by name, code, or motif. Select a stamp to enlarge it. Previews and future trips do not count as visits.
+- **Travel passport (여행 여권)** lets you choose a year to see distance traveled, the longest leg, and favorite moments. Achievement badges cover your entire travel history.
+- The app identifies each destination's country or region from its coordinates. To correct a match, open the stop note under **Travel log (여행 기록) → Route (경로)**.
 
-## Project Structure
+## Organize your trip
 
-```text
-VoyageAtlas/
-├── backend/                 # FastAPI API, DB models, media/geocoding utilities
-├── frontend/                # React app, globe UI, HUD, modals, destination data
-├── docs/                    # Setup and run guides
-├── scripts/                 # Local startup helpers
-├── docker-compose.yml
-└── README.md
-```
+| Goal | Where to go |
+| --- | --- |
+| Browse photos and videos | Open **Photos (사진)**, filter by place, and select the star in the viewer to save a favorite. |
+| Fill gaps in your journal | Select **Route → No records (기록 없음)** and add a note, weather, or temperature. |
+| Track companions and costs | Open **Summary (요약)** to edit tags and companions and record transport, lodging, meals, and other spending in Korean won. |
+| Find a past trip | Search **Travel log** by city, date, tag, companion, or note. |
+| Save a replay | Filter the route on the globe and choose a globe or aerial view in the simulation export panel. |
 
-## Development Notes
+CSV exports include routes and leg notes. To keep your original photos and videos, back up both the SQLite file at `backend/voyage.db` and the MinIO volume `minio_data`. Use `docker compose down` to stop the app.
 
-- `API_BASE` is managed only in `frontend/src/api/client.js`.
-- Globe rendering centers around `frontend/src/components/TravelGlobe.jsx` and `frontend/src/utils/flightPhysics.js`.
-- Recommended destination data lives in `frontend/src/config/worldHighlights.js`.
-- Recommended destination filtering and sorting lives in `frontend/src/utils/worldHighlightLayer.js`.
-- In development, SQLite data may be recreated when schema changes are detected. Export important data before risky local changes.
+## Developer guide
 
-## License
+The React and Vite frontend renders routes with react-globe.gl and Three.js in [TravelGlobe](frontend/src/components/TravelGlobe.jsx). FastAPI and SQLModel store trip data in SQLite. MinIO stores media files.
 
-This project is distributed under the [Apache License 2.0](LICENSE).
+- [Setup and launch scripts](docs/SETUP.en.md) · [Docker Compose configuration](docker-compose.yml)
+- [Adapter guide in Korean](docs/ADAPTERS.ko.md) · [Flight physics](frontend/src/utils/flightPhysics.js) · [Passport calculations](frontend/src/utils/passport.js)
+- [Frontend tests](frontend/tests) · [Backend tests](backend/tests) · [UX checks in Korean](docs/UX-CHECKLIST.ko.md)
+
+[Apache License 2.0](LICENSE)
