@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   BarChart3,
   Compass,
@@ -9,6 +9,8 @@ import {
   X
 } from 'lucide-react';
 import './ContinentStats.css';
+import Passport from './Passport';
+import StampCatalog from './StampCatalog';
 import { getContinent } from '../utils/continentUtils';
 
 const PERIOD_LABELS = {
@@ -390,7 +392,13 @@ const buildTravelStats = (events, periodMode) => {
   };
 };
 
-const ContinentStats = ({ events, onClose }) => {
+const ContinentStats = ({ events, onClose, onVisit, onTrip }) => {
+  const [section, setSection] = useState('book');
+  useEffect(() => {
+    const close = e => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', close);
+    return () => window.removeEventListener('keydown', close);
+  }, [onClose]);
   const [periodMode, setPeriodMode] = useState('year');
   const monthScope = useMemo(() => buildMonthScope(events), [events]);
   const [fromMonth, setFromMonth] = useState('');
@@ -452,9 +460,9 @@ const ContinentStats = ({ events, onClose }) => {
         <header className="travel-stats-header">
           <div>
             <span className="stats-kicker"><Globe2 size={16} /> Travel intelligence</span>
-            <h2 id="travel-stats-title">Journey Stats</h2>
+            <h2 id="travel-stats-title">여행 여권과 통계</h2>
             <p>
-              See where you go most often, which years were busiest, and the places that define your travel pattern.
+              방문한 나라와 가장 기억에 남는 순간을 돌아보세요.
             </p>
           </div>
           <button className="close-stats-btn" type="button" onClick={onClose} aria-label="Close travel stats">
@@ -462,14 +470,18 @@ const ContinentStats = ({ events, onClose }) => {
           </button>
         </header>
 
-        {!events || events.length === 0 ? (
-          <div className="stats-empty-state">
-            <MapPinned size={42} />
-            <strong>No travel data yet</strong>
-            <span>Add an Odyssey from the globe to start building your personal travel analytics.</span>
-          </div>
-        ) : (
           <div className="travel-stats-content">
+            <div className="passport-tabs">
+              {[['book','여행 여권'],['catalog','도장 도감'],['stats','상세 통계']].map(([key,label]) =>
+                <button key={key} aria-pressed={section===key} onClick={() => setSection(key)}>{label}</button>)}
+            </div>
+            {section==='catalog' ? <StampCatalog events={events || []}/> : !events?.length ? (
+              <div className="stats-empty-state">
+                <MapPinned size={42} />
+                <strong>아직 여행 기록이 없어요</strong>
+                <span>도장 도감에서 가고 싶은 나라를 찾아보세요.</span>
+              </div>
+            ) : section==='book' ? <Passport events={events} onVisit={onVisit} onTrip={onTrip}/> : <>
             <div className="stats-toolbar">
               <div>
                 <span>Month range</span>
@@ -664,8 +676,8 @@ const ContinentStats = ({ events, onClose }) => {
             </div>
               </>
             )}
+            </>}
           </div>
-        )}
       </section>
     </div>
   );

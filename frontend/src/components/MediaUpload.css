@@ -1,0 +1,32 @@
+.media-upload[open] {
+  display: flex; flex-direction: column; gap: 15px; color-scheme: dark;
+  background: #0b1e28; color: #e9f5f8; margin: auto; padding: 20px; font: 14px/1.45 var(--font-main);
+  width: 500px; box-sizing: border-box; max-width: calc(100vw - 20px); max-height: calc(100dvh - 24px);
+  border: 1px solid #2e4b58; border-radius: 18px; overflow: auto;
+}
+.media-upload::backdrop { background: #01090eca; }
+.media-upload :is(header,footer,.upload-entry) { display: flex; align-items: center; gap: 10px; }
+.media-upload header { justify-content: space-between; }
+.media-upload h2 { margin: 0; font: 700 19px var(--font-main); }
+.media-upload :is(button,select) {
+  background: #102c38; color: inherit; border: 1px solid #34515b; border-radius: 10px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  cursor: pointer; min-height: 44px; min-width: 44px; padding: 8px; font: inherit;
+}
+.media-upload select { width: 100%; display: block; margin-top: 6px; font-size: 16px; }
+.media-upload .upload-drop { color: #a4f7e3; border: 1px dashed #689f9b; min-height: 84px; }
+.media-upload .upload-drop[data-drag=true] { background: #19524d; }
+.media-upload p, .upload-entry small { color: #b8cdd4; font-size: 13px; margin: 0; }
+.media-upload footer { justify-content: end; }
+.media-upload footer button { padding-inline: 17px; }
+.media-upload .send-files { background: var(--primary); color: #072329; font-weight: 700; }
+.media-upload button:disabled { opacity: .5; cursor: default; }
+.upload-list { overflow: auto; }
+.upload-list:empty { display: none; }
+.upload-list:not(:empty) { min-height: 68px; }
+.upload-entry { padding-block: 8px; border-bottom: 1px solid #314956; }
+.upload-entry > div { flex: 1; min-width: 0; }
+.upload-entry strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upload-entry img { width: 48px; height: 48px; object-fit: cover; border-radius: 6px; }
+.upload-entry .failed { color: #ffb5a8; }
+@media(max-width:480px) { .media-upload[open] { padding: 14px; gap: 12px; } }

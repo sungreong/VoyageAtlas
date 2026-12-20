@@ -8,37 +8,24 @@
   margin: 0 auto;
 }
 
-.journey-summary-strip {
-  display: grid;
-  grid-template-columns: minmax(160px, 1.5fr) repeat(3, minmax(90px, 1fr));
-  gap: 10px;
+.record-filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.record-filters button, .journey-ledger-row .stop-note-link {
+  display: flex; align-items: center; gap: 7px; min-height: 44px; cursor: pointer;
+  font: 500 14px/1.5 var(--font-main); color: #c7dce4; background: transparent;
+  border: 1px solid #395361; border-radius: 10px; padding: 8px 12px;
 }
-
-.journey-summary-strip div {
-  min-width: 0;
-  padding: 11px 14px;
-  background: rgba(255, 255, 255, 0.035);
-  border: 1px solid rgba(255, 255, 255, 0.09);
-  border-radius: 8px;
+.record-filters button strong { font-variant-numeric: tabular-nums; }
+.record-filters button[aria-pressed=true] { color: #93f6e7; background: #123c42; border-color: #55cbbd; }
+.journey-ledger-row .stop-note-link {
+  grid-column: 2 / -1; justify-content: flex-start; min-width: 0; border: none; text-align: left;
+  color: #e1edf1; padding: 8px 0; white-space: pre-wrap; overflow-wrap: anywhere;
 }
-
-.journey-summary-strip span {
-  display: block;
-  color: rgba(226, 241, 255, 0.45);
-  font-family: var(--font-hud);
-  font-size: 0.62rem;
-  letter-spacing: 1.4px;
-}
-
-.journey-summary-strip strong {
-  display: block;
-  margin-top: 4px;
-  color: #fff;
-  font-family: var(--font-accent);
-  font-size: 1.08rem;
-  font-weight: 500;
-  line-height: 1.1;
-  overflow-wrap: anywhere;
+.stop-note-link svg { color: #86dcce; flex-shrink: 0; }
+.record-filters button:hover, .journey-ledger-row .stop-note-link:hover { background: #1a3846; }
+@media (max-width: 560px) {
+  .record-filters { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px; }
+  .record-filters button { padding: 6px; gap: 4px; font-size: 13px; }
+  .record-filters strong { margin-left: auto; font-size: 12px; }
 }
 
 .journey-ledger {
@@ -229,10 +216,6 @@
 }
 
 @media (max-width: 780px) {
-  .journey-summary-strip {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-
   .journey-ledger-head {
     display: none;
   }
@@ -253,3 +236,7 @@
     flex-wrap: wrap;
   }
 }
+
+.stop-weather { display:flex; gap:5px; align-items:center; font-size:14px; color:#ffd18b; }
+.stop-weather:empty { display:none; }
+@media(max-width:560px){.record-filters button:first-child { grid-column:1 / -1; }}

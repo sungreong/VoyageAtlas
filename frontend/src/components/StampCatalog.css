@@ -1,0 +1,48 @@
+.stamp-catalog { padding-inline:clamp(12px,2.4vw,36px); font:15px/1.45 var(--font-main); }
+.stamp-catalog .stamp-paper {
+  display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); padding:16px 12px;
+  border-radius:14px; gap:14px 6px;
+}
+.stamp-catalog figure { margin:0; padding:6px; text-align:center; min-width:0; overflow-wrap:anywhere; }
+.stamp-catalog figcaption { font-weight:700; margin:5px 0 1px; }
+.stamp-catalog figcaption svg { vertical-align:middle; margin-right:4px; }
+.stamp-catalog small { color:#465450; font-size:13px; }
+.stamp-catalog .ink-seal { margin:auto; width:min(100%,156px); }
+.catalog-tools,.catalog-tools label,.catalog-filters,.catalog-pager { display:flex; align-items:center; gap:6px; }
+.catalog-tools { justify-content:space-between; flex-wrap:wrap; gap:10px; }
+.catalog-tools label { border:1px solid #496071; padding-inline:12px; border-radius:9px; background:#0a1b26; min-width:0; flex:1 1 200px; max-width:390px; }
+.catalog-tools input { background:transparent; color:#fff; width:100%; min-height:44px; min-width:0; border:0; font:16px var(--font-main); }
+.catalog-tools input::placeholder,.stamp-catalog > p { color:#b4cbd4; }
+.catalog-tools button { display:grid; place-items:center; padding:7px 12px; font:inherit; color:#effffb; border:1px solid #405563; background:transparent; border-radius:10px; cursor:pointer; min-height:44px; }
+.catalog-tools button:disabled { opacity:.4; cursor:default; }
+.catalog-tools button[aria-pressed=true], .catalog-tools button:enabled:hover { background:#18464b; color:#9befdb; border-color:#78c6bf; }
+.catalog-pager span { font-variant-numeric:tabular-nums; min-width:60px; text-align:center; }
+@media(max-width:1040px){.stamp-catalog .stamp-paper {grid-template-columns:repeat(4,minmax(0,1fr));}}
+@media(max-width:740px){
+  .stamp-catalog .stamp-paper {grid-template-columns:repeat(3,minmax(0,1fr));padding:10px 4px;}
+  .stamp-catalog > p {font-size:13px;}
+  .catalog-tools label {max-width:none;flex-basis:100%;}
+  .catalog-tools button {font-size:13px;padding:5px;}
+}
+@media(max-width:540px){
+  .stamp-catalog .stamp-paper {grid-template-columns:repeat(2,minmax(0,1fr));}
+  .passport-tabs button {font-size:13px;white-space:nowrap;padding:4px;}
+  .catalog-tools {gap:8px 3px;}
+  .catalog-pager span {min-width:42px;font-size:13px;}
+  .catalog-pager button {min-width:36px;}
+  .catalog-filters,.catalog-pager {gap:3px;}
+  .stamp-catalog small {font-size:12px;}
+}
+
+.stamp-catalog figure button { display:block; width:100%; padding:0; }
+.stamp-preview {
+  width:min(92vw,416px); max-height:90dvh; margin:auto; padding:0; border:0; border-radius:16px;
+  background:#f4ecd7; font:16px var(--font-main); text-align:center;
+}
+.stamp-preview::backdrop { background:#010811ba; }
+.stamp-catalog .stamp-preview .stamp-paper { position:relative; display:grid; grid-template-columns:1fr; gap:8px; padding:36px 20px 24px; }
+.stamp-preview button { position:absolute; top:4px; right:4px; width:44px; z-index:1; }
+.stamp-catalog .stamp-preview .ink-seal { width:min(100%,52dvh,316px); }
+.stamp-catalog .stamp-preview strong { font-size:21px; overflow-wrap:anywhere; }
+.stamp-catalog .stamp-preview small { font-size:14px; }
+.stamp-catalog figure button:focus-visible { outline:2px solid #225150; }

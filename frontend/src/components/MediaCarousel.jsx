@@ -1,320 +1,160 @@
-import React, { useState, useEffect, useRef } from 'react';
-import axios from 'axios';
-import { X, ChevronLeft, ChevronRight, Maximize2, Download, Expand, Trash2, Plus, Edit3, Save } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { Star, X, ChevronLeft, ChevronRight, Download, Trash2, Plus, ZoomIn, ZoomOut, Play, ImageOff } from 'lucide-react';
+import { useModalDialog } from '../hooks/useModalDialog';
+import MediaUpload from './MediaUpload';
 import './MediaCarousel.css';
-import { API_BASE } from '../api/client';
 
-const MediaCarousel = ({ mediaList, initialIndex = 0, onClose, eventId }) => {
-  const [currentIndex, setCurrentIndex] = useState(initialIndex);
-  const [localMediaList, setLocalMediaList] = useState(mediaList || []);
-  const [isDragging, setIsDragging] = useState(false);
-  const [startX, setStartX] = useState(0);
-  const [dragOffset, setDragOffset] = useState(0);
-  const [isZoomed, setIsZoomed] = useState(false);
-  const [isEditMode, setIsEditMode] = useState(false);
-  const fileInputRef = useRef(null);
+export default function MediaCarousel({ media, mediaList, initialIndex = 0, onClose, eventId, stops, onRefresh }) {
+  const dialog = useModalDialog();
+  const [items, setItems] = useState(mediaList);
+  const [index, setIndex] = useState(Math.max(0, initialIndex));
+  const [zoom, setZoom] = useState(1);
+  const offset = useRef({x:0,y:0});
+  const image = useRef(null);
+  const [confirm, setConfirm] = useState(false);
+  const [upload, setUpload] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [broken, setBroken] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const pointer = useRef(null);
+  const item = items[index];
+  if (!item) return null;
+  const video = item.media_type === 'video';
+  const location = [item.city,item.country].filter(Boolean).join(', ') || '여행 기록';
+  const date = item.captured_at || item.date;
+  const target = item.eventId ?? item.event_id ?? eventId;
+  const start = Math.max(0,Math.min(index-3,items.length-7));
 
-  useEffect(() => {
-    if (mediaList) {
-        setLocalMediaList(mediaList);
-    }
-  }, [mediaList]);
-
-  if (!localMediaList || localMediaList.length === 0 && !isEditMode) return null;
-
-  const handlePrev = (e) => {
-    if (e) e.stopPropagation();
-    if (localMediaList.length === 0) return;
-    setCurrentIndex((prev) => (prev === 0 ? localMediaList.length - 1 : prev - 1));
-    setDragOffset(0);
-  };
-
-  const handleNext = (e) => {
-    if (e) e.stopPropagation();
-    if (localMediaList.length === 0) return;
-    setCurrentIndex((prev) => (prev === localMediaList.length - 1 ? 0 : prev + 1));
-    setDragOffset(0);
-  };
-
-  const onDragStart = (e) => {
-    if (isZoomed || isEditMode) return;
-    setIsDragging(true);
-    setStartX(e.pageX || (e.touches && e.touches[0].pageX));
-  };
-
-  const onDragMove = (e) => {
-    if (!isDragging) return;
-    const currentX = e.pageX || (e.touches && e.touches[0].pageX);
-    const diff = currentX - startX;
-    setDragOffset(diff);
-  };
-
-  const onDragEnd = () => {
-    if (!isDragging) return;
-    setIsDragging(false);
-    if (dragOffset > 100) handlePrev();
-    else if (dragOffset < -100) handleNext();
-    setDragOffset(0);
-  };
-
-  const handleDelete = async (e, mediaId) => {
-    e.stopPropagation();
-    if (!window.confirm("Permanently delete this media?")) return;
-    
+  function scale(value) {
+    setZoom(Math.max(1,Math.min(value,4)));
+    pointer.current = null;
+    offset.current = {x:0,y:0};
+    if (image.current) image.current.style.translate = '';
+  }
+  function move(i) {
+    if (busy || upload || confirm) return;
+    setIndex((i + items.length) % items.length);
+    scale(1);
+    setBroken(false);
+    setError('');
+  }
+  async function toggleFavorite() {
+    setBusy(true);
+    setError('');
     try {
-      await axios.delete(`${API_BASE}/events/media/${mediaId}`);
-      const newList = localMediaList.filter(m => m.id !== mediaId);
-      setLocalMediaList(newList);
-      if (currentIndex >= newList.length) {
-          setCurrentIndex(Math.max(0, newList.length - 1));
-      }
-    } catch (err) {
-      // Detailed error for debugging
-      const errorMsg = err.response 
-        ? `Server Error: ${err.response.status} ${err.response.data?.detail || ''}` 
-        : `Network/Client Error: ${err.message}`;
-      alert(`Failed to delete: ${errorMsg}`);
-      console.error(err);
-    }
-  };
-
-  const handleFileUpload = async (e) => {
-    const files = e.target.files;
-    if (!files || files.length === 0) return;
-    
-    // Robust ID resolution: 
-    // 1. passed prop `eventId` (best)
-    // 2. event_id from current media item (if list not empty)
-    const targetEventId = eventId || (localMediaList.length > 0 ? localMediaList[0].event_id : null);
-    
-    if (!targetEventId) {
-      alert("Cannot determine Event ID for upload. Please upload from the main timeline first.");
-      return;
-    }
-
-    const formData = new FormData();
-    for (let i = 0; i < files.length; i++) {
-        formData.append('files', files[i]);
-    }
-
+      await media.favorite(item.id, !item.favorite);
+      setItems(current => current.map(m => m.id === item.id ? {...m, favorite: !item.favorite} : m));
+      Promise.resolve(onRefresh?.()).catch(() => setError('저장했지만 목록 갱신에 실패했어요.'));
+    } catch { setError('베스트 저장을 확인하지 못했어요. 다시 시도해 주세요.'); }
+    finally { setBusy(false); }
+  }
+  async function remove() {
+    setBusy(true);
     try {
-      const res = await axios.post(`${API_BASE}/events/${targetEventId}/media`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
-      // Backend now returns the list of new media objects
-      const newMediaItems = res.data;
-      
-      // Update local list immediately (Optimistic UI + Actual Data)
-      const updatedList = [...localMediaList, ...newMediaItems];
-      setLocalMediaList(updatedList);
-      
-      // If we are showing "NO MEDIA", now we have some.
-      // Update index to show the first new item if we were empty?
-      if (localMediaList.length === 0 && newMediaItems.length > 0) {
-        setCurrentIndex(0);
-      } else {
-        // Or jump to the first new item?
-        setCurrentIndex(localMediaList.length);
-      }
-      
-      alert("Media uploaded successfully!");
-      // We do NOT close the carousel, so user sees the new item immediately.
-      // We might want to trigger a background refresh for the parent (App.jsx) 
-      // so when user eventually closes, the thumbnails are ready.
-      // We can use a prop `onUpdate` if available, or just rely on next open.
-      
-    } catch (err) {
-       const errorMsg = err.response 
-        ? `Server Error: ${err.response.status} ${err.response.data?.detail || ''}` 
-        : `Network/Client Error: ${err.message}`;
-      alert(`Upload failed: ${errorMsg}`);
-      console.error(err);
-    }
-  };
-
-  const renderMedia = (media, index, isFull = false) => {
-    const isActive = index === currentIndex;
-    const mediaCls = isFull ? "zoom-media" : "carousel-media";
-    if (media.media_type === 'video') {
-      return (
-        <div key={media.id || index} className={isFull ? "" : `carousel-item ${isActive ? 'active' : ''}`} onClick={() => !isFull && !isEditMode && setCurrentIndex(index)}>
-          <video 
-            src={media.url} 
-            className={mediaCls}
-            // Allow controls when active so user can play/unmute
-            controls={isActive || isFull} 
-            // Autoplay only if full screen, or rely on user to play via controls when active
-            // Removing autoPlay for active-only to prevent confusion, or keeping it? 
-            // User said "video doesn't play". Let's give them controls.
-            muted={!isFull && !isActive} // Unmute if active? No, better to start muted if autoplaying, or let user control.
-            // Let's rely on standard controls.
-          />
-          {isEditMode && !isFull && (
-            <button className="delete-overlay-btn" onClick={(e) => handleDelete(e, media.id)}>
-                <Trash2 size={20} />
-            </button>
-          )}
-        </div>
-      );
-    }
-    return (
-      <div key={media.id || index} className={isFull ? "" : `carousel-item ${isActive ? 'active' : ''}`} onClick={() => !isFull && !isEditMode && setCurrentIndex(index)}>
-        <img 
-          src={media.url} 
-          alt="Travel Detail" 
-          className={mediaCls} 
-          onDragStart={(e) => e.preventDefault()}
-        />
-        {isEditMode && !isFull && (
-            <button className="delete-overlay-btn" onClick={(e) => handleDelete(e, media.id)}>
-                <Trash2 size={20} />
-            </button>
-        )}
-      </div>
-    );
-  };
-
-  // Adjusted itemWidth to include padding (320px width + 20px padding total = 340px)
-  // This corrects the centering offset.
-  const itemWidth = 340; 
-  const trackOffset = -currentIndex * itemWidth + dragOffset;
-  const displayIndex = localMediaList.length > 0 ? currentIndex + 1 : 0;
-
-  return (
-    <div className="pano-modal-overlay" onClick={onClose}>
-      <div className="carousel-container-strip glass-panel" onClick={e => e.stopPropagation()}>
-        <div className="carousel-header">
-          <div className="carousel-status hud-font">
-            <Maximize2 size={14} /> MULTI-ITEM DATA STREAM | {displayIndex} / {localMediaList.length}
-          </div>
-          <div style={{display: 'flex', gap: '10px', alignItems: 'center'}}>
-             <button 
-               className={`carousel-edit ${isEditMode ? 'active' : ''}`} 
-               onClick={() => setIsEditMode(!isEditMode)}
-               title={isEditMode ? "Save & Exit Edit Mode" : "Enter Edit Mode"}
-               style={{background: 'transparent', border: 'none', color: 'var(--primary)', cursor: 'pointer', display: 'flex', alignItems: 'center'}}
-             >
-               {isEditMode ? <Save size={20} /> : <Edit3 size={20} />}
-             </button>
-             <button className="carousel-close" onClick={onClose}><X size={20} /></button>
-          </div>
-        </div>
-
-        <div 
-          className="carousel-viewport"
-          onMouseDown={onDragStart}
-          onMouseMove={onDragMove}
-          onMouseUp={onDragEnd}
-          onMouseLeave={onDragEnd}
-          onTouchStart={onDragStart}
-          onTouchMove={onDragMove}
-          onTouchEnd={onDragEnd}
-          style={{ cursor: isDragging ? 'grabbing' : 'grab' }}
-        >
-          {localMediaList.length > 0 ? (
-            <div 
-                className="carousel-track" 
-                style={{ 
-                // Fix transformation calculation: ensure correct center alignment
-                transform: `translateX(calc(50% - ${itemWidth / 2}px + ${trackOffset}px))`,
-                transition: isDragging ? 'none' : 'transform 0.6s cubic-bezier(0.23, 1, 0.32, 1)'
-                }}
-            >
-                {localMediaList.map((media, idx) => renderMedia(media, idx))}
-            </div>
-          ) : (
-            <div style={{width: '100%', textAlign: 'center', color: 'var(--primary)', opacity: 0.7}}>
-                NO MEDIA AVAILABLE
-            </div>
-          )}
-
-          <button className="carousel-nav-btn prev" onClick={handlePrev}>
-            <ChevronLeft size={40} />
-          </button>
-          <button className="carousel-nav-btn next" onClick={handleNext}>
-            <ChevronRight size={40} />
-          </button>
-
-          {isEditMode && (
-             <div className="add-media-overlay" style={{
-               position: 'absolute', bottom: '20px', right: '20px', zIndex: 50
-             }}>
-               <input 
-                 type="file" 
-                 multiple 
-                 ref={fileInputRef} 
-                 style={{display: 'none'}} 
-                 onChange={handleFileUpload}
-                 accept="image/*,video/*"
-               />
-               <button 
-                 className="add-media-btn" 
-                 onClick={() => fileInputRef.current.click()}
-                 title="Add New Media"
-                 style={{
-                   background: 'var(--primary)', color: '#000', border: 'none', 
-                   borderRadius: '50%', width: '50px', height: '50px', 
-                   display: 'flex', alignItems: 'center', justifyContent: 'center',
-                   cursor: 'pointer', boxShadow: '0 0 15px var(--primary)'
-                 }}
-               >
-                 <Plus size={28} />
-               </button>
-             </div>
-          )}
-        </div>
-
-        <div className="carousel-info-bar glass-panel">
-          <div className="media-metadata hud-font">
-            {localMediaList[currentIndex] ? (
-               <>
-                 FILE_ID: {localMediaList[currentIndex].id || 'S001'} | 
-                 {localMediaList[currentIndex].city ? ` LOC: ${localMediaList[currentIndex].city.toUpperCase()}, ${localMediaList[currentIndex].country?.toUpperCase()} |` : ''}
-                 {localMediaList[currentIndex].captured_at ? ` TIME: ${new Date(localMediaList[currentIndex].captured_at).toLocaleString()} |` : ''}
-                 TYPE: {localMediaList[currentIndex].media_type.toUpperCase()}
-               </>
-            ) : "NO SELECTION"}
-          </div>
-          <div className="carousel-actions">
-            <button onClick={() => setIsZoomed(true)} title="Expand View" disabled={localMediaList.length === 0}>
-              <Expand size={18} />
-            </button>
-            <button onClick={() => {
-              if (localMediaList[currentIndex]) {
-                const a = document.createElement('a');
-                a.href = localMediaList[currentIndex].url;
-                a.download = `media_voyage_${localMediaList[currentIndex].id || 'file'}`;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-              }
-            }} title="Download" disabled={localMediaList.length === 0}>
-              <Download size={18} />
-            </button>
-          </div>
-        </div>
-
-        <div className="carousel-pagination">
-          {localMediaList.map((_, idx) => (
-            <div 
-              key={idx} 
-              className={`pagination-dot ${idx === currentIndex ? 'active' : ''}`}
-              onClick={() => setCurrentIndex(idx)}
-            />
-          ))}
-        </div>
-      </div>
-
-      {isZoomed && localMediaList[currentIndex] && (
-        <div className="zoom-overlay" onClick={() => setIsZoomed(false)}>
-          <div className="zoom-content" onClick={e => e.stopPropagation()}>
-            <button className="zoom-close-btn" onClick={() => setIsZoomed(false)}><X size={32} /></button>
-            {renderMedia(localMediaList[currentIndex], currentIndex, true)}
-          </div>
-        </div>
-      )}
+      await media.remove(item.id);
+      const next = items.filter(m => m.id !== item.id);
+      setItems(next);
+      setIndex(Math.min(index,next.length-1));
+      setBroken(false);
+      scale(1);
+      setConfirm(false);
+      if (!next.length) onClose();
+      await onRefresh?.();
+    } catch { setError('삭제하지 못했어요. 연결을 확인하고 다시 시도하세요.'); }
+    finally { setBusy(false); }
+  }
+  function keydown(e) {
+    if (upload || confirm || e.target.tagName === 'VIDEO') return;
+    if (e.key === 'ArrowLeft') move(index-1);
+    else if (e.key === 'ArrowRight') move(index+1);
+    else if (!video && ['+', '=','-','0'].includes(e.key)) scale(e.key === '0' ? 1 : zoom + (e.key === '-' ? -1 : 1));
+    else return;
+    e.preventDefault();
+  }
+  function close() {
+    if (busy || upload) return;
+    if (confirm) { setConfirm(false); setError(''); }
+    else onClose();
+  }
+  return <dialog className="atlas-viewer" ref={dialog} aria-label="여행 사진과 영상" onKeyDown={keydown}
+    onCancel={e => { e.preventDefault(); e.stopPropagation(); close(); }}>
+    <header>
+      <div><strong>{location}</strong>{date && <small>{new Date(date).toLocaleDateString('ko-KR')}</small>}</div>
+      <span aria-live="polite">{index+1} / {items.length}</span>
+      {media?.favorite && item.id != null && <button className="viewer-best" disabled={busy || confirm}
+        aria-label="베스트 순간" aria-pressed={!!item.favorite} onClick={toggleFavorite}>
+        <Star size={20} fill={item.favorite ? 'currentColor' : 'none'}/>
+      </button>}
+      <button aria-label="뷰어 닫기" onClick={close}><X/></button>
+    </header>
+    <div className="viewer-stage">
+      {broken ? <div className="viewer-error"><ImageOff/><span>파일을 불러올 수 없어요.</span>
+        <button onClick={() => { setBroken(false); setAttempt(n=>n+1); }}>다시 시도</button></div>
+        : video ? <video key={item.url+attempt} src={item.url} playsInline controls preload="metadata" onError={() => setBroken(true)}/>
+        : <img ref={image} fetchPriority="high" key={item.url+attempt} alt={location+' 사진'} src={item.url} draggable={false}
+          onError={() => setBroken(true)}
+          style={{transform:`scale(${zoom})`, cursor:zoom>1?'grab':'zoom-in'}}
+          onDoubleClick={() => scale(zoom === 1 ? 2 : 1)}
+          onPointerDown={e => {
+            const img = e.currentTarget;
+            if (!e.isPrimary || !img.naturalWidth) return;
+            const ratio = Math.min(img.clientWidth/img.naturalWidth,img.clientHeight/img.naturalHeight);
+            const maxX = Math.max(0,(img.naturalWidth*ratio*zoom-img.clientWidth)/2);
+            const maxY = Math.max(0,(img.naturalHeight*ratio*zoom-img.clientHeight)/2);
+            e.currentTarget.setPointerCapture(e.pointerId);
+            pointer.current = {x:e.clientX,y:e.clientY,offset:offset.current,maxX,maxY};
+          }}
+          onPointerMove={e => {
+            const p = pointer.current;
+            if (!p || zoom === 1 || !e.isPrimary) return;
+            const clamp = (v,n) => Math.max(-n,Math.min(n,v));
+            const x = clamp(p.offset.x+e.clientX-p.x,p.maxX);
+            const y = clamp(p.offset.y+e.clientY-p.y,p.maxY);
+            offset.current = {x,y};
+            e.currentTarget.style.translate = `${x}px ${y}px`;
+          }}
+          onPointerCancel={() => { pointer.current = null; }}
+          onPointerUp={e => {
+            const p = pointer.current;
+            pointer.current = null;
+            if (!p || zoom !== 1 || items.length < 2) return;
+            const dx = e.clientX - p.x;
+            if (Math.abs(dx) > Math.max(45, Math.abs(e.clientY-p.y))) move(index + (dx < 0 ? 1 : -1));
+          }}/>}
+      {!confirm && items.length>1 && <>
+        <button className="viewer-prev" aria-label="이전 파일" onClick={() => move(index-1)}><ChevronLeft/></button>
+        <button className="viewer-next" aria-label="다음 파일" onClick={() => move(index+1)}><ChevronRight/></button>
+      </>}
     </div>
-  );
-};
-
-export default MediaCarousel;
+    {!confirm && items.length > 1 && <div className="viewer-strip">
+      {items.slice(start,start+7).map((m,i) => <button key={m.id} aria-label={`${start+i+1}번째 파일`}
+        aria-pressed={index===start+i} onClick={() => move(start+i)}>
+        {m.media_type==='video' ? <Play size={18}/> : <img decoding="async" fetchPriority="low" src={m.url} alt=""/>}
+      </button>)}
+    </div>}
+    {error && <div role="alert">{error}</div>}
+    <footer>
+      {confirm ? <>
+        <span>이 파일을 삭제할까요?</span>
+        <button disabled={busy} onClick={close}>취소</button>
+        <button disabled={busy} className="viewer-remove" onClick={remove}>{busy ? '삭제 중' : '삭제'}</button>
+      </> : <>
+        {!video && !broken && <>
+          <button aria-label="축소" disabled={zoom<=1} onClick={() => scale(zoom-1)}><ZoomOut size={20}/></button>
+          <button aria-label="화면에 맞춤" onClick={() => scale(1)}>{zoom}×</button>
+          <button aria-label="확대" disabled={zoom>=4} onClick={() => scale(zoom+1)}><ZoomIn size={20}/></button>
+        </>}
+        <a href={item.url} download target="_blank" rel="noreferrer" aria-label="원본 열기 또는 다운로드"><Download size={19}/></a>
+        {target != null && <button aria-label="사진과 영상 추가" onClick={() => setUpload(true)}><Plus size={21}/></button>}
+        {item.id != null && <button aria-label="파일 삭제" className="viewer-remove" onClick={() => setConfirm(true)}><Trash2 size={18}/></button>}
+      </>}
+    </footer>
+    {upload && <MediaUpload media={media} initialId={target} stops={stops || [{id:target,to_name:location}]}
+      onClose={() => setUpload(false)} onUploaded={async (saved,id) => {
+        const leg = stops?.find(stop => String(stop.id)===String(id));
+        setItems(current => [...current,...saved.map(m => ({...m,eventId:m.event_id ?? id,city:m.city || leg?.to_name || location}))]);
+        await onRefresh?.();
+      }}/>}
+  </dialog>;
+}

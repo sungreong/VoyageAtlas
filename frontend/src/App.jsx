@@ -1,25 +1,27 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
-import { API_BASE } from './api/client';
+import { normalizeTransport, TRANSPORTS } from './config/transports';
 import TravelGlobe from './components/TravelGlobe';
 import CreateOdysseyModal from './components/CreateOdysseyModal';
-import EventManager from './components/EventManager';
-import PanoramaViewer from './components/PanoramaViewer';
-import MediaCarousel from './components/MediaCarousel';
-import TravelCalendar from './components/TravelCalendar';
-import DataManagement from './components/DataManagement';
-import ExportImportModal from './components/ExportImportModal';
-import ContinentStats from './components/ContinentStats';
 import GlobeJourneyInspector from './components/GlobeJourneyInspector';
-import StarshipTelemetry from './components/StarshipTelemetry';
 import RightRailStack from './components/RightRailStack';
 import './App.css';
-import { Play, Pause, SkipForward, SkipBack, AlertTriangle, RefreshCcw, Lock, Unlock } from 'lucide-react';
-import TripDashboard from './components/TripDashboard';
+import PlaybackControls from './components/PlaybackControls';
+import { AlertTriangle, RefreshCcw } from 'lucide-react';
 import './components/HUD.css';
 import { calculateDistance } from './utils';
 import { useSimulationRecorder } from './hooks/useSimulationRecorder';
+import GlobeViewControls from './components/GlobeViewControls';
+import AtlasHome from './components/AtlasHome';
 import { DEFAULT_GLOBE_VISUAL } from './config/globeThemes';
+
+const PanoramaViewer = React.lazy(() => import('./components/PanoramaViewer'));
+const MediaCarousel = React.lazy(() => import('./components/MediaCarousel'));
+const TripDashboard = React.lazy(() => import('./components/TripDashboard'));
+const EventManager = React.lazy(() => import('./components/EventManager'));
+const DataManagement = React.lazy(() => import('./components/DataManagement'));
+const ExportImportModal = React.lazy(() => import('./components/ExportImportModal'));
+const TravelCalendar = React.lazy(() => import('./components/TravelCalendar'));
+const ContinentStats = React.lazy(() => import('./components/ContinentStats'));
 
 const getEventDateKey = (dateString) => {
   if (!dateString) return '';
@@ -55,29 +57,7 @@ const getEventDateParts = (dateString) => {
   };
 };
 
-const getEventTransport = (event, fallback = 'plane') => {
-  const fallbackMode = String(fallback || 'plane').toLowerCase();
-  const raw = fallbackMode !== 'plane' ? fallbackMode : String(event?.transport || fallbackMode).toLowerCase();
-  if (['plane', 'flight', 'air', 'airplane'].includes(raw)) return 'plane';
-  if (['starship', 'rocket', 'spacecraft', 'spaceship'].includes(raw)) return 'starship';
-  if (['ship', 'boat', 'ferry', 'cruise'].includes(raw)) return 'ship';
-  if (['train', 'rail'].includes(raw)) return 'train';
-  if (['car', 'bus', 'drive', 'road'].includes(raw)) return 'ground';
-  return ['ufo', 'hero', 'comet'].includes(raw) ? raw : 'plane';
-};
-
-const TRANSPORT_COPY = {
-  plane: { label: 'Flight', status: 'In flight', metricA: 'Cruise alt', metricB: 'Air speed' },
-  starship: { label: 'Orbital leg', status: 'Launch-ready', metricA: 'Orbit arc', metricB: 'Boost speed' },
-  ship: { label: 'Sea route', status: 'At sea', metricA: 'Harbor arrival', metricB: 'Route speed' },
-  train: { label: 'Rail leg', status: 'On rail', metricA: 'Track leg', metricB: 'Rail pace' },
-  ground: { label: 'Ground leg', status: 'On route', metricA: 'Road leg', metricB: 'Drive pace' },
-  ufo: { label: 'Traveler', status: 'Cruising', metricA: 'Altitude', metricB: 'Speed' },
-  hero: { label: 'Traveler', status: 'Cruising', metricA: 'Altitude', metricB: 'Speed' },
-  comet: { label: 'Traveler', status: 'Cruising', metricA: 'Altitude', metricB: 'Speed' }
-};
-
-const App = () => {
+const App = ({ voyage }) => {
   const [events, setEvents] = useState([]);
   const [trips, setTrips] = useState([]); // Grouped data from backend
   const [currentEventIndex, setCurrentEventIndex] = useState(-1);
@@ -86,15 +66,15 @@ const App = () => {
   const [vehicleMode, setVehicleMode] = useState('plane');
   const [globeVisual, setGlobeVisual] = useState(DEFAULT_GLOBE_VISUAL);
   const [simulationViewMode, setSimulationViewMode] = useState('globe');
-  const [starshipTelemetry, setStarshipTelemetry] = useState(null);
   const [showGlobeSettings, setShowGlobeSettings] = useState(false);
   const [showUtilityRail, setShowUtilityRail] = useState(false);
-  const [freeCameraMode, setFreeCameraMode] = useState(false);
+  const [viewRequest, setViewRequest] = useState(null);
+  const [freeCameraMode, setFreeCameraMode] = useState(() => window.matchMedia('(prefers-reduced-motion: reduce)').matches);
   const [showForm, setShowForm] = useState(false);
   const [panoUrl, setPanoUrl] = useState(null);
-  const [photoUrl, setPhotoUrl] = useState(null);
   const [carouselData, setCarouselData] = useState(null); // { mediaList, index }
   const [selectedCoords, setSelectedCoords] = useState(null);
+  const [loadStatus, setLoadStatus] = useState('loading');
   const [showManager, setShowManager] = useState(false);
   const [showCalendar, setShowCalendar] = useState(false);
   const [totalOdysseyDistance, setTotalOdysseyDistance] = useState(0);
@@ -103,6 +83,7 @@ const App = () => {
   const [showStats, setShowStats] = useState(false);
   const [showEventInfo, setShowEventInfo] = useState(false);
   const [selectedCity, setSelectedCity] = useState(null); // { name, lat, lng }
+  const [passportStop, setPassportStop] = useState(null);
   const [selectedTripId, setSelectedTripId] = useState(null); 
   const [forcedCamera, setForcedCamera] = useState(null); // { lat, lng, altitude, duration }
   const [favoriteDraftTarget, setFavoriteDraftTarget] = useState(null);
@@ -125,7 +106,7 @@ const App = () => {
      let total = 0;
      trips.forEach(trip => {
          if(trip.events && trip.events.length > 0) {
-             trip.events.forEach((ev, idx) => {
+             trip.events.forEach((ev) => {
                  total += calculateDistance(ev.from_lat, ev.from_lng, ev.to_lat, ev.to_lng);
              });
          }
@@ -135,26 +116,21 @@ const App = () => {
 
   const fetchEvents = async () => {
     try {
+      setLoadStatus('loading');
       setDataError(null);
-      // Fetch both flat events for globe AND grouped trips for dashboard metadata
-      const [eventsRes, tripsRes] = await Promise.all([
-          axios.get(`${API_BASE}/events/`),
-          axios.get(`${API_BASE}/events/trips`)
-      ]);
-      
-      setEvents(eventsRes.data);
-      setTrips(tripsRes.data);
-      
-      if (eventsRes.data.length > 0 && currentEventIndex === -1) setCurrentEventIndex(0);
-      return eventsRes.data;
-    } catch (err) {
-      const status = err.response?.status;
-      const detail = err.response?.data?.detail;
-      const message = status
-        ? `Backend returned ${status}${detail ? `: ${detail}` : ''}`
-        : 'Backend is not reachable. Start the API on localhost:8888 or run docker compose.';
-      setDataError(message);
-      console.error("Failed to fetch VoyageAtlas data", err);
+      const { events: updated, trips: groups } = await voyage.load();
+      setLoadStatus(groups ? 'ready' : 'error');
+      if (groups) setTrips(groups.map(trip => ({
+        ...trip, events: [...(trip.events || [])].sort((a, b) => Date.parse(a.start_datetime) - Date.parse(b.start_datetime))
+      })));
+      if (!updated) throw new Error('Routes unavailable');
+      setEvents(updated);
+      if (updated.length && currentEventIndex === -1) setCurrentEventIndex(0);
+      if (!groups) setDataError('여행 목록을 불러오지 못했어요. 경로는 볼 수 있습니다.');
+      return updated;
+    } catch {
+      setLoadStatus('error');
+      setDataError('경로를 불러오지 못했어요. 연결을 확인하고 다시 시도하세요.');
       return [];
     }
   };
@@ -207,11 +183,11 @@ const App = () => {
       quarters.set(quarter, `${year} ${quarter.slice(-2)}`);
       const [monthYear, monthNumber] = month.split('-');
       const labelDate = new Date(Number(monthYear), Number(monthNumber) - 1, 1);
-      months.set(month, labelDate.toLocaleDateString('en-US', { year: 'numeric', month: 'short' }));
+      months.set(month, labelDate.toLocaleDateString('ko-KR', { year: 'numeric', month: 'short' }));
     });
 
     return [
-      { value: 'all', label: 'All dates', group: 'Scope' },
+      { value: 'all', label: '전체 기간', group: 'Scope' },
       ...Array.from(years)
         .sort((a, b) => b.localeCompare(a))
         .map(year => ({ value: `year:${year}`, label: `${year}`, group: 'Year' })),
@@ -224,7 +200,7 @@ const App = () => {
       ...Array.from(months.entries())
         .sort(([a], [b]) => b.localeCompare(a))
         .map(([value, label]) => ({ value: `month:${value}`, label, group: 'Month' })),
-      { value: 'range', label: 'Custom range', group: 'Custom' }
+      { value: 'range', label: '기간 지정', group: 'Custom' }
     ];
   }, [events]);
 
@@ -275,8 +251,8 @@ const App = () => {
 
   const isGlobeFiltered = Boolean(globeFilter.dateMode !== 'all' || globeFilter.places.length);
   const displayedDistance = isGlobeFiltered ? visibleDistance : totalOdysseyDistance;
-  const activeTransport = getEventTransport(currentVisibleEvent, vehicleMode);
-  const activeTransportCopy = TRANSPORT_COPY[activeTransport] || TRANSPORT_COPY.plane;
+  const activeTransport = normalizeTransport(currentVisibleEvent, vehicleMode);
+  const activeTransportCopy = TRANSPORTS[activeTransport];
   const activeLegDistance = currentVisibleEvent
     ? calculateDistance(
       currentVisibleEvent.from_lat,
@@ -299,11 +275,11 @@ const App = () => {
     if (globeFilter.dateMode === 'range') {
       return `${globeFilter.dateFrom || dateBounds.min || 'Start'} - ${globeFilter.dateTo || dateBounds.max || 'End'}`;
     }
-    return 'All dates';
+    return '전체 기간';
   })();
   const placeScopeLabel = globeFilter.places.length
     ? globeFilter.places.join(', ')
-    : 'All places';
+    : '모든 장소';
   const globeFilterSummary = {
     isFiltered: isGlobeFiltered,
     dateLabel: dateScopeLabel,
@@ -331,7 +307,7 @@ const App = () => {
   const formatDate = (dateString) => {
     if (!dateString) return 'Unknown Date';
     try {
-      return new Date(dateString).toLocaleDateString('en-US', {
+      return new Date(dateString).toLocaleDateString('ko-KR', {
         year: 'numeric',
         month: 'long',
         day: 'numeric'
@@ -341,12 +317,9 @@ const App = () => {
     }
   };
 
-  // Upload related state
-  const fileInputRef = React.useRef(null);
-  const [uploadingEventId, setUploadingEventId] = useState(null);
-
   const handleGlobeClick = (lat, lng) => {
     setSelectedCoords({ lat, lng });
+    setIsPlaying(false);
     setShowForm(true);
   };
 
@@ -367,9 +340,7 @@ const App = () => {
     });
 
     try {
-      const { data } = await axios.get(`${API_BASE}/geocode`, {
-        params: { lat: targetLat, lng: targetLng }
-      });
+      const data = await voyage.places.reverse(targetLat, targetLng);
       setFavoriteDraftTarget(prev => (
         prev?.id === draftId
           ? {
@@ -393,6 +364,7 @@ const App = () => {
 
   const openBlankOdysseyModal = () => {
     setSelectedCoords(null);
+    setIsPlaying(false);
     setShowForm(true);
   };
 
@@ -418,6 +390,7 @@ const App = () => {
 
     setSelectedCoords({ lat, lng });
     setForcedCamera({ lat, lng, altitude: 1.18, duration: 850 });
+    setIsPlaying(false);
     setShowForm(true);
   };
 
@@ -429,7 +402,7 @@ const App = () => {
     setForcedCamera({
       lat: Number(city.lat),
       lng: Number(city.lng),
-      altitude: 1.28,
+      altitude: .36,
       duration: 900
     });
   };
@@ -457,7 +430,7 @@ const App = () => {
       setForcedCamera({
         lat: destinationLat,
         lng: destinationLng,
-        altitude: 1.22,
+        altitude: .32,
         duration: 900
       });
     }
@@ -466,6 +439,7 @@ const App = () => {
   const handleVisibleIndexChange = (visibleIndex) => {
     const nextEvent = visibleEvents[visibleIndex];
     if (!nextEvent) return;
+    if (!freeCameraMode) setForcedCamera(null);
     setCurrentEventIndex(nextEvent.__sourceIndex);
   };
 
@@ -498,74 +472,21 @@ const App = () => {
     setGlobeFilter({ dateMode: 'all', dateValue: '', dateFrom: '', dateTo: '', places: [] });
   };
 
-  const handleUploadClick = (eventId) => {
-    setUploadingEventId(eventId);
-    fileInputRef.current?.click();
-  };
-
-  const handleFileSelect = async (e) => {
-    const files = e.target.files;
-    if (!files || files.length === 0 || !uploadingEventId) return;
-
-    try {
-      const formData = new FormData();
-      Array.from(files).forEach(f => formData.append('files', f));
-      
-      console.log(`DEBUG: Uploading ${files.length} files to event ${uploadingEventId}`);
-      await axios.post(`${API_BASE}/events/${uploadingEventId}/media`, formData);
-      
-      // Refresh events to show new media
-      await fetchEvents();
-      
-      // Reset state
-      setUploadingEventId(null);
-      e.target.value = ''; // Clear input for next upload
-    } catch (err) {
-      console.error("Failed to upload media", err);
-      alert("미디어 업로드에 실패했습니다.");
-    }
-  };
-
+  const [saveNotice, setSaveNotice] = useState('');
   const handleAddSimpleTrip = async (tripData, legFiles) => {
-    try {
-      const res = await axios.post(`${API_BASE}/events/simple`, tripData);
-      const eventIds = res.data.event_ids;
-      console.log("DEBUG: Trip created, event IDs:", eventIds);
-      
-      // Upload media for each leg
-      for (let i = 0; i < eventIds.length; i++) {
-        const eventId = eventIds[i];
-        if (!eventId) {
-          console.warn(`DEBUG: Skipping leg ${i} because event mapping failed`);
-          continue;
-        }
-        
-        const files = legFiles[i];
-        if (files && files.length > 0) {
-          console.log(`DEBUG: Uploading ${files.length} files for event ${eventId}`);
-          const formData = new FormData();
-          Array.from(files).forEach(f => formData.append('files', f));
-          await axios.post(`${API_BASE}/events/${eventId}/media`, formData);
-          console.log(`DEBUG: Uploaded files for event ${eventId}`);
-        }
-      }
-      
-      const updatedEvents = await fetchEvents();
-      closeOdysseyModal();
-      
-      // Set simulation to start of new trip
-      if (eventIds.length > 0 && updatedEvents.length > 0) {
-          const firstNewEventId = eventIds[0];
-          const newIndex = updatedEvents.findIndex(e => e.id === firstNewEventId);
-          if (newIndex !== -1) {
-              setCurrentEventIndex(newIndex);
-              // Optional: Auto-play?
-              // setIsPlaying(true); 
-          }
-      }
-    } catch (err) {
-      console.error("Failed to create simple trip", err);
+    const { firstId, failed } = await voyage.register(tripData, legFiles);
+    const updatedEvents = await fetchEvents();
+    const first = updatedEvents.findIndex(event => event.id === firstId);
+    if (first >= 0) {
+      resetGlobeFilter();
+      setCurrentEventIndex(first);
+      const event = updatedEvents[first];
+      setForcedCamera({ lat: event.to_lat, lng: event.to_lng, altitude: .32, duration: 900 });
     }
+    setSaveNotice(failed.length
+      ? `여행을 저장했어요. ${failed.join(', ')}번째 구간의 사진은 여행 기록에서 다시 추가하세요.`
+      : first < 0 ? '여행을 저장했어요. 경로를 보려면 목록을 새로고침하세요.' : '');
+    closeOdysseyModal();
   };
 
   const simulationRecorder = useSimulationRecorder({
@@ -579,129 +500,32 @@ const App = () => {
     setSpeed
   });
 
-  // Playback Loop
-  useEffect(() => {
-    let timer;
-    if (isPlaying && currentVisibleIndex >= 0 && currentVisibleIndex < visibleEvents.length) {
-      const current = visibleEvents[currentVisibleIndex];
-      timer = setTimeout(() => {
-        if (currentVisibleIndex < visibleEvents.length - 1) {
-          setCurrentEventIndex(visibleEvents[currentVisibleIndex + 1].__sourceIndex);
-        } else {
-          setIsPlaying(false);
-          // Show panorama from media list if available
-          if (!simulationRecorder.isRecording) {
-            const pano = current.media_list?.find(m => m.media_type === 'pano_image');
-            if (pano) setPanoUrl(pano.url);
-          }
-        }
-      }, 5000 / speed);
+  const handleSegmentEnd = () => {
+    const next = visibleEvents[currentVisibleIndex + 1];
+    if (next) {
+      setCurrentEventIndex(next.__sourceIndex);
+      return;
     }
-    return () => clearTimeout(timer);
-  }, [isPlaying, currentVisibleIndex, speed, simulationRecorder.isRecording, visibleEvents]);
-
-  useEffect(() => {
-    if (!isPlaying || activeTransport !== 'starship' || !currentVisibleEvent) {
-      setStarshipTelemetry(null);
-      return undefined;
-    }
-
-    const duration = Math.max(5000, Math.min(activeLegDistance * 0.8, 12000)) / speed;
-    const fromLat = Number(currentVisibleEvent.from_lat);
-    const fromLng = Number(currentVisibleEvent.from_lng);
-    const toLat = Number(currentVisibleEvent.to_lat);
-    const toLng = Number(currentVisibleEvent.to_lng);
-    let lngDelta = toLng - fromLng;
-    if (lngDelta > 180) lngDelta -= 360;
-    if (lngDelta < -180) lngDelta += 360;
-    const latDelta = toLat - fromLat;
-    const headingRadians = Math.atan2(lngDelta, latDelta || 0.0001);
-    const startedAt = performance.now();
-    let rafId;
-    let lastFrame = 0;
-
-    const updateTelemetry = (now) => {
-      const progress = Math.min((now - startedAt) / duration, 1);
-      const arcLift = Math.sin(progress * Math.PI);
-      const boostCurve = 1 - Math.pow(1 - Math.min(progress / 0.42, 1), 2);
-      const entryCurve = progress > 0.72 ? (progress - 0.72) / 0.28 : 0;
-      const throttle = progress < 0.22
-        ? 0.92 + arcLift * 0.06
-        : progress < 0.42
-          ? 0.68 + arcLift * 0.08
-          : progress < 0.72
-            ? 0.28 + arcLift * 0.06
-            : 0.42 + (1 - entryCurve) * 0.18;
-      const phase = progress < 0.22 ? 'Boost ring' : progress < 0.42 ? 'Max-Q trim' : progress < 0.72 ? 'Coast core' : 'Entry trim';
-
-      if (now - lastFrame > 80 || progress >= 1) {
-        lastFrame = now;
-        const currentLat = fromLat + latDelta * progress;
-        const currentLng = ((fromLng + lngDelta * progress + 540) % 360) - 180;
-        setStarshipTelemetry({
-          progress,
-          currentLat,
-          currentLng,
-          headingRadians,
-          throttle,
-          phase,
-          speedKmh: (2200 + activeLegDistance * 0.1 + boostCurve * 5100 - entryCurve * 1700) * speed,
-          altitudeKm: 22 + arcLift * 70 + progress * 14,
-          lox: Math.max(0.08, 1 - progress * 0.76 - throttle * 0.05),
-          ch4: Math.max(0.1, 1 - progress * 0.64 - throttle * 0.04)
-        });
-      }
-
-      if (progress < 1) rafId = requestAnimationFrame(updateTelemetry);
-    };
-
-    rafId = requestAnimationFrame(updateTelemetry);
-    return () => cancelAnimationFrame(rafId);
-  }, [activeLegDistance, activeTransport, currentVisibleEvent?.id, currentVisibleIndex, isPlaying, speed]);
-
-  const handleDashboardFocus = (lat, lng, altitude = 1000000, duration = 2000) => {
-    setForcedCamera({ lat, lng, altitude, duration });
+    setIsPlaying(false);
+    const pano = currentVisibleEvent?.media_list?.find(m => m.media_type === 'pano_image');
+    if (pano && !simulationRecorder.isRecording) setPanoUrl(pano.url);
   };
 
-  const getRouteFocusCamera = (event) => {
-    if (!event) return null;
+  const handleDashboardFocus = (lat, lng, altitude = .26, duration = 650) => {
+    setForcedCamera(lat == null ? null : { lat, lng, altitude, duration });
+  };
 
-    const fromLat = Number(event.from_lat);
-    const fromLng = Number(event.from_lng);
-    const toLat = Number(event.to_lat);
-    const toLng = Number(event.to_lng);
-
-    if (![fromLat, fromLng, toLat, toLng].every(Number.isFinite)) return null;
-
-    let lngDelta = toLng - fromLng;
-    if (lngDelta > 180) lngDelta -= 360;
-    if (lngDelta < -180) lngDelta += 360;
-
-    const distance = calculateDistance(fromLat, fromLng, toLat, toLng);
-    const altitude = distance < 300
-      ? 0.48
-      : distance < 1200
-        ? 0.62
-        : distance < 3000
-          ? 0.82
-          : 1.05;
-
-    return {
-      lat: (fromLat + toLat) / 2,
-      lng: ((fromLng + lngDelta / 2 + 540) % 360) - 180,
-      altitude,
-      duration: 900
-    };
+  const selectGlobeView = type => {
+    setForcedCamera(null);
+    const action = type === 'side' && viewRequest?.type === 'side' ? 'follow' : type;
+    setFreeCameraMode(!['follow', 'side'].includes(action) && !(action === 'near' && isPlaying));
+    setViewRequest({ type: action });
   };
 
   const handleCameraModeToggle = () => {
-    const nextFreeCameraMode = !freeCameraMode;
-    setFreeCameraMode(nextFreeCameraMode);
-
-    if (nextFreeCameraMode) {
-      const routeCamera = getRouteFocusCamera(currentVisibleEvent);
-      if (routeCamera) setForcedCamera(routeCamera);
-    }
+    setForcedCamera(null);
+    setViewRequest(null);
+    setFreeCameraMode(value => !value);
   };
 
   const handleUtilityRailToggle = () => {
@@ -727,8 +551,12 @@ const App = () => {
   const starshipSimulationActive = simulationLayoutActive && activeTransport === 'starship';
 
   return (
-    <div className={`app-container ${simulationLayoutActive ? 'simulation-running' : ''} ${starshipSimulationActive ? 'starship-running' : ''}`}>
+    <div className={`app-container atlas-view ${!events.length ? "first-visit" : ""} ${simulationLayoutActive ? 'simulation-running' : ''} ${starshipSimulationActive ? 'starship-running' : ''}`}>
        <TravelGlobe
+          viewRequest={viewRequest}
+          onSegmentEnd={handleSegmentEnd}
+          resting={!simulationRecorder.isRecording && !isPlaying && (showManager || showForm || showDataManagement || showExportImport || showCalendar || showStats || Boolean(selectedTrip))}
+          welcome={events.length === 0 && !isGlobeFiltered}
           ref={globeCaptureRef}
           events={visibleEvents}
           currentEventIndex={currentVisibleIndex}
@@ -746,7 +574,15 @@ const App = () => {
           forcedCamera={forcedCamera}
        />
 
-       <GlobeJourneyInspector
+       {!simulationRecorder.isRecording && !showUtilityRail && (
+         <GlobeViewControls side={viewRequest?.type === 'side'} onSelect={selectGlobeView} hasRoute={Boolean(currentVisibleEvent)} />
+       )}
+       {!simulationRecorder.isRecording && <AtlasHome
+          empty={!events.length} status={loadStatus} hasError={Boolean(dataError)}
+          count={trips.length} distance={totalOdysseyDistance} onAdd={openBlankOdysseyModal}
+          onImport={() => setShowExportImport(true)}
+        />}
+       {events.length > 0 && <GlobeJourneyInspector
           events={visibleEvents}
           currentEventIndex={currentVisibleIndex}
           selectedCity={selectedCity}
@@ -760,31 +596,23 @@ const App = () => {
           onFilterChange={handleGlobeFilterChange}
           onFilterReset={resetGlobeFilter}
           onAddTravel={openBlankOdysseyModal}
-        />
+        />}
 
-       <StarshipTelemetry
-          visible={isPlaying && activeTransport === 'starship' && !simulationRecorder.isRecording}
-          telemetry={starshipTelemetry}
-        />
-
-       {dataError && (
+       {(dataError || saveNotice) && (
          <div className="data-error-banner glass-panel" role="alert">
            <AlertTriangle size={18} />
-           <span>{dataError}</span>
+           <span>{[saveNotice, dataError].filter(Boolean).join(' ')}</span>
+           {dataError && (
            <button type="button" onClick={fetchEvents} title="Retry data load">
              <RefreshCcw size={16} />
-             Retry
-           </button>
+             다시 시도
+           </button>)}
+           <button type="button" onClick={() => { setDataError(null); setSaveNotice(''); }}>닫기</button>
          </div>
        )}
 
-       <RightRailStack
-          activeTransport={activeTransport}
-          activeTransportCopy={activeTransportCopy}
-          activeLegDistance={activeLegDistance}
-          isPlaying={isPlaying}
+       <RightRailStack favoritesApi={voyage.favorites}
           simulationLayoutActive={simulationLayoutActive}
-          speed={speed}
           showForm={showForm}
           onOpenTravel={openBlankOdysseyModal}
           onCloseTravel={closeOdysseyModal}
@@ -813,47 +641,70 @@ const App = () => {
           onViewModeChange={setSimulationViewMode}
           onStartRecording={simulationRecorder.startRecording}
           onCancelRecording={simulationRecorder.cancelRecording}
-          onOpenManager={() => setShowManager(true)}
+          onOpenManager={() => {
+            if (!simulationRecorder.isRecording) setIsPlaying(false);
+            setShowManager(true);
+          }}
         />
        
        {showForm && (
-         <CreateOdysseyModal 
+         <CreateOdysseyModal
+           places={voyage.places}
            onClose={closeOdysseyModal}
            onAddSimpleTrip={handleAddSimpleTrip}
            selectedCoords={selectedCoords}
          />
        )}
 
+       <React.Suspense fallback={<div role="status" className="data-error-banner glass-panel">화면을 불러오는 중…</div>}>
        {showStats && (
-         <ContinentStats 
+         <ContinentStats
+            onVisit={event => {
+              setShowStats(false);
+              setIsPlaying(false);
+              setViewRequest(null);
+              handleDashboardFocus(event.to_lat, event.to_lng, .38, 900);
+            }}
+            onTrip={event => {
+              setShowStats(false);
+              setPassportStop(event);
+              setSelectedTripId(event.trip_id);
+            }}
             events={events}
             onClose={() => setShowStats(false)}
          />
        )}
 
        {showManager && (
-        <EventManager 
-          events={events} 
-          onClose={() => setShowManager(false)} 
+        <EventManager voyage={voyage} trips={trips} status={loadStatus}
+          onClose={() => { setShowManager(false); setSelectedTripId(null); }}
+          onAdd={() => { setShowManager(false); openBlankOdysseyModal(); }}
           onRefresh={fetchEvents}
-          onSelectTrip={(trip) => { 
-            setSelectedTripId(trip.id); 
-            setShowManager(false); 
-          }} 
+          onSelectTrip={trip => setSelectedTripId(trip.id)}
         />
       )}
 
       {selectedTrip && (
-        <TripDashboard 
+        <React.Suspense fallback={null}>
+        <TripDashboard voyage={voyage}
            trip={selectedTrip}
-           onClose={() => { setSelectedTripId(null); setForcedCamera(null); }}
+           initialStop={passportStop}
+           onClose={() => {
+             setSelectedTripId(null);
+             setForcedCamera(null);
+             if (passportStop) {
+               setPassportStop(null);
+               setShowStats(true);
+             }
+           }}
            onRefresh={fetchEvents}
            onFocusLocation={handleDashboardFocus}
         />
+        </React.Suspense>
       )}
       
       {showDataManagement && (
-        <DataManagement 
+        <DataManagement management={voyage.management} trips={trips}
           events={events}
           onClose={() => setShowDataManagement(false)} 
           onRefresh={fetchEvents} 
@@ -861,7 +712,7 @@ const App = () => {
       )}
 
       {showExportImport && (
-        <ExportImportModal 
+        <ExportImportModal transfer={voyage.transfer}
           onClose={() => setShowExportImport(false)} 
           onRefresh={fetchEvents} 
         />
@@ -870,7 +721,7 @@ const App = () => {
       {/* Panorama Viewer and Media Carousel */}
       {panoUrl && <PanoramaViewer imageUrl={panoUrl} onClose={() => setPanoUrl(null)} />}
       {carouselData && (
-        <MediaCarousel 
+        <MediaCarousel media={voyage.media} onRefresh={fetchEvents}
           mediaList={carouselData.mediaList} 
           initialIndex={carouselData.index} 
           eventId={carouselData.eventId} 
@@ -885,6 +736,8 @@ const App = () => {
         />
       )}
 
+       </React.Suspense>
+
       {/* Legacy Mini Event Info (Only if needed, hiding for now if Dashboard covers it) */}
       {(showEventInfo && (selectedCity || (currentVisibleIndex >= 0 && currentVisibleEvent))) && (
          <div className="media-preview glass-panel wide-panel" style={{display: 'none'}}>
@@ -892,120 +745,23 @@ const App = () => {
          </div>
       )}
 
-      {/* Flight Route Display */}
-      {isPlaying && !simulationRecorder.isRecording && visibleEvents.length > 0 && currentVisibleEvent && (
-        <div
-          key={currentVisibleEvent.id ?? currentVisibleIndex}
-          className="flight-route-display"
-          role="status"
-          aria-live="polite"
-        >
-          <div className="route">
-            {currentVisibleEvent.from_name}
-            <span className="arrow">→</span>
-            {currentVisibleEvent.to_name}
-          </div>
-          <div className="date">
-            {formatDate(currentVisibleEvent.start_datetime)}
-          </div>
-        </div>
-      )}
+      {events.length > 0 && <PlaybackControls
+        currentVisibleIndex={currentVisibleIndex}
+        visibleEvents={visibleEvents}
+        currentVisibleEvent={currentVisibleEvent}
+        formatDate={formatDate}
+        activeTransportCopy={activeTransportCopy}
+        handleVisibleIndexChange={handleVisibleIndexChange}
+        isPlaying={isPlaying}
+        setIsPlaying={setIsPlaying}
+        speed={speed}
+        setSpeed={setSpeed}
+        vehicleMode={vehicleMode}
+        setVehicleMode={setVehicleMode}
+        freeCameraMode={freeCameraMode}
+        handleCameraModeToggle={handleCameraModeToggle}
+      />}
 
-      {/* Controls Container */}
-      <div className="controls-container glass-panel">
-        <div className="journey-beat">
-          <span>{currentVisibleIndex >= 0 ? `${currentVisibleIndex + 1} of ${visibleEvents.length}` : 'No route'}</span>
-          <strong>
-            {currentVisibleEvent
-              ? `${currentVisibleEvent.from_name || 'Unknown'} → ${currentVisibleEvent.to_name || 'Unknown'}`
-              : 'Add a journey to begin'}
-          </strong>
-          <small>{currentVisibleEvent ? `${formatDate(currentVisibleEvent.start_datetime)} · ${activeTransportCopy.label}` : 'Your routes will appear here'}</small>
-        </div>
-
-        <div className="playback-controls">
-          <button onClick={() => handleVisibleIndexChange(Math.max(0, currentVisibleIndex - 1))} disabled={visibleEvents.length === 0}><SkipBack /></button>
-          <button className="play-btn" onClick={() => visibleEvents.length > 0 && setIsPlaying(!isPlaying)} disabled={visibleEvents.length === 0}>
-            {isPlaying ? <Pause /> : <Play />}
-          </button>
-          <button onClick={() => handleVisibleIndexChange(Math.min(visibleEvents.length - 1, currentVisibleIndex + 1))} disabled={visibleEvents.length === 0}><SkipForward /></button>
-        </div>
-        
-        <div className="scrubber-container">
-          <input 
-            type="range" 
-            min="0" 
-            max={Math.max(0, visibleEvents.length - 1)}
-            value={currentVisibleIndex >= 0 ? currentVisibleIndex : 0}
-            onChange={(e) => handleVisibleIndexChange(parseInt(e.target.value))}
-            disabled={visibleEvents.length === 0}
-          />
-          {visibleEvents.length > 1 && (
-            <div className="scrubber-ticks" aria-hidden="true">
-              {visibleEvents.map((event, index) => (
-                <span
-                  key={event.id ?? index}
-                  className={index === currentVisibleIndex ? 'active' : ''}
-                  style={{ left: `${(index / (visibleEvents.length - 1)) * 100}%` }}
-                />
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="speed-toggle">
-          <label htmlFor="speed-select">SPEED</label>
-          <select
-            id="speed-select"
-            value={speed}
-            onChange={(e) => setSpeed(parseFloat(e.target.value))}
-          >
-            <option value="0.5">0.5x</option>
-            <option value="1">1.0x</option>
-            <option value="2">2.0x</option>
-            <option value="5">5.0x</option>
-          </select>
-        </div>
-
-        <div className="vehicle-toggle">
-          <label htmlFor="vehicle-select">VEHICLE</label>
-          <select
-            id="vehicle-select"
-            value={vehicleMode}
-            onChange={(e) => setVehicleMode(e.target.value)}
-          >
-            <option value="plane">Plane</option>
-            <option value="starship">Starship</option>
-            <option value="ship">Ship</option>
-            <option value="train">Train</option>
-            <option value="ground">Ground</option>
-            <option value="ufo">UFO</option>
-            <option value="hero">Superhero</option>
-            <option value="comet">Comet</option>
-          </select>
-        </div>
-
-        <button
-          className={`camera-toggle ${freeCameraMode ? 'unlocked' : 'locked'}`}
-          onClick={handleCameraModeToggle}
-          type="button"
-          aria-pressed={freeCameraMode}
-          title={freeCameraMode ? 'Free view' : 'Auto follow'}
-        >
-          {freeCameraMode ? <Unlock size={16} /> : <Lock size={16} />}
-          <span>{freeCameraMode ? 'FREE VIEW' : 'AUTO'}</span>
-        </button>
-      </div>
-
-       {/* Hidden file input for uploads */}
-       <input 
-         type="file"
-         ref={fileInputRef}
-         style={{ display: 'none' }}
-         multiple
-         accept="image/*,video/*"
-         onChange={handleFileSelect}
-       />
     </div>
   );
 };

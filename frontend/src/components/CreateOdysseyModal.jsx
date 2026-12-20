@@ -1,6 +1,12 @@
-import React, { useEffect, useState, useRef } from 'react';
-import { X, Calendar, MapPin, Plus, Camera, ArrowRight, Plane, Globe, AlertCircle, CheckCircle, XCircle } from 'lucide-react';
-import apiClient from '../api/client';
+import TripLabels from './TripLabels';
+import { journalData } from '../utils/tripJournal';
+import { useEffect, useLayoutEffect, useState, useRef } from 'react';
+import { X, MapPin, Plus, Camera, ArrowRight, ArrowLeftRight, Search, Globe, AlertCircle, CheckCircle, XCircle } from 'lucide-react';
+import FilePreview from './FilePreview';
+import { fileKey, selectNewMedia } from '../utils/mediaSelection';
+import LegTiming from './LegTiming';
+import { buildTiming } from '../utils/journeyTime';
+import TransportPicker from './TransportPicker';
 import './CreateOdysseyModal.layout.css';
 import './CreateOdysseyModal.form.css';
 import './CreateOdysseyModal.itinerary.css'; 
@@ -80,16 +86,16 @@ const getManualCoords = (manualLocation) => {
 
 const resolveLocation = (city, manualLocation) => {
     const trimmedCity = city.trim();
-    const knownCoords = getKnownCityCoords(trimmedCity);
-    if (knownCoords) {
-        return { status: 'valid', source: 'known', label: trimmedCity, coords: knownCoords };
-    }
-
     const manualCoords = getManualCoords(manualLocation);
     if (trimmedCity && manualCoords) {
         return { status: 'valid', source: 'manual', label: trimmedCity, coords: manualCoords };
     }
 
+    if (manualLocation.lat !== '' || manualLocation.lng !== '') {
+        return { status: 'invalid', source: 'manual-incomplete', label: trimmedCity, coords: null };
+    }
+    const knownCoords = getKnownCityCoords(trimmedCity);
+    if (knownCoords) return { status: 'valid', source: 'known', label: trimmedCity, coords: knownCoords };
     if (trimmedCity) {
         return { status: 'invalid', source: 'missing', label: trimmedCity, coords: null };
     }
@@ -112,6 +118,7 @@ const calculateDistanceByCoords = (c1, c2) => {
 };
 
 const LocationField = ({
+    places,
     value,
     onChange,
     manualLocation,
@@ -123,28 +130,40 @@ const LocationField = ({
     inputClassName = 'hud-input'
 }) => {
     const resolved = resolveLocation(value, manualLocation);
-    const showManualFields = manualLocation.expanded || resolved.status === 'invalid' || resolved.source === 'manual';
+    const showManualFields = manualLocation.expanded;
+    const [open, setOpen] = useState(false);
+    const [match, setMatch] = useState(null);
+    const query = value.trim();
+    const search = Boolean(query) && resolved.status === 'invalid' && !showManualFields;
+    useEffect(() => {
+        if (!search) return;
+        const controller = new AbortController();
+        const timer = setTimeout(async () => {
+            try {
+                const data = await places.search(query, controller.signal);
+                if (!controller.signal.aborted) setMatch({ query, data });
+            } catch {
+                if (!controller.signal.aborted) setMatch({ query, data: null });
+            }
+        }, 450);
+        return () => { clearTimeout(timer); controller.abort(); };
+    }, [places, query, search]);
 
     const updateManual = (field, fieldValue) => {
         onManualChange({ ...manualLocation, [field]: fieldValue });
     };
 
-    const closeDropdown = () => {
-        const dropdown = document.getElementById(dropdownId);
-        if (dropdown) dropdown.style.display = 'none';
-    };
-
-    const selectCity = (city) => {
+    const selectCity = (city, coords) => {
         onChange(city);
-        onManualChange(createManualLocation());
-        closeDropdown();
+        onManualChange(coords ? createManualLocationFromCoords(coords) : createManualLocation());
+        setOpen(false);
     };
 
     return (
         <div className="location-field">
             <div className="hud-input-wrapper dropdown-container" onBlur={(e) => {
                 if (!e.currentTarget.contains(e.relatedTarget)) {
-                    closeDropdown();
+                    setOpen(false);
                 }
             }}>
                 {icon}
@@ -152,10 +171,18 @@ const LocationField = ({
                     type="text"
                     placeholder={placeholder}
                     value={value}
-                    onChange={e => onChange(e.target.value)}
-                    onFocus={() => {
-                        const dropdown = document.getElementById(dropdownId);
-                        if (dropdown) dropdown.style.display = 'flex';
+                    aria-label={placeholder}
+                    onChange={e => {
+                        onChange(e.target.value);
+                        if (!showManualFields) onManualChange(createManualLocation());
+                        setOpen(true);
+                    }}
+                    onFocus={() => setOpen(true)}
+                    onKeyDown={e => {
+                        if (e.key === 'Escape' && open && !query) {
+                            e.preventDefault();
+                            setOpen(false);
+                        }
                     }}
                     className={`${inputClassName} location-input-${resolved.status}`}
                 />
@@ -165,13 +192,13 @@ const LocationField = ({
                         <CheckCircle size={14} />
                     </div>
                 )}
-                {resolved.status === 'invalid' && (
+                {resolved.status === 'invalid' && !search && (
                     <div className="input-status-icon invalid">
                         <XCircle size={14} />
                     </div>
                 )}
 
-                <div id={dropdownId} className="city-chips floating-chips">
+                {open && !query && <div id={dropdownId} className="city-chips floating-chips">
                     <span className="city-chip-hint">{hint}</span>
                     {FREQUENT_CITIES.map(city => (
                         <button
@@ -183,7 +210,7 @@ const LocationField = ({
                             {city}
                         </button>
                     ))}
-                </div>
+                </div>}
             </div>
 
             {resolved.status === 'valid' && (
@@ -191,24 +218,24 @@ const LocationField = ({
                     <CheckCircle size={12} />
                     <span>{resolved.label}</span>
                     <small>
-                        {resolved.source === 'manual' ? '직접 좌표' : '등록 가능'} · {resolved.coords.lat.toFixed(4)}, {resolved.coords.lng.toFixed(4)}
+                        {resolved.source === 'manual' ? '선택 위치' : '등록 가능'} · {resolved.coords.lat.toFixed(4)}, {resolved.coords.lng.toFixed(4)}
                     </small>
                 </div>
             )}
 
-            {resolved.status === 'invalid' && (
-                <div className="location-warning-chip">
-                    <XCircle size={12} />
-                    <span>아직 위치를 확인하지 못했어요. 이름을 고치거나 좌표로 확정하세요.</span>
-                </div>
-            )}
+            {search && <div role="status" className="city-result">
+                {match?.query !== query ? '도시 검색 중…' : match.data ?
+                    <button type="button" className="city-chip" onClick={() => selectCity(query, match.data)}>
+                        <Search size={15}/> {query} 선택 · {Number(match.data.lat).toFixed(2)}, {Number(match.data.lng).toFixed(2)}
+                    </button> : '도시를 찾지 못했어요. 이름을 바꾸거나 좌표를 입력하세요.'}
+            </div>}
 
             <button
                 type="button"
-                className="manual-location-toggle"
+                className="manual-location-toggle" aria-expanded={showManualFields}
                 onClick={() => onManualChange({ ...manualLocation, expanded: !manualLocation.expanded })}
             >
-                {showManualFields ? '좌표 입력 닫기' : '이름/좌표로 직접 등록'}
+                {showManualFields ? '좌표 입력 닫기' : '좌표 직접 입력'}
             </button>
 
             {showManualFields && (
@@ -218,7 +245,7 @@ const LocationField = ({
                         step="0.0001"
                         min="-90"
                         max="90"
-                        placeholder="위도"
+                        aria-label="위도" placeholder="위도"
                         value={manualLocation.lat}
                         onChange={e => updateManual('lat', e.target.value)}
                         className={`manual-coordinate-input ${manualLocation.lat && !isValidLat(manualLocation.lat) ? 'invalid' : ''}`}
@@ -228,7 +255,7 @@ const LocationField = ({
                         step="0.0001"
                         min="-180"
                         max="180"
-                        placeholder="경도"
+                        aria-label="경도" placeholder="경도"
                         value={manualLocation.lng}
                         onChange={e => updateManual('lng', e.target.value)}
                         className={`manual-coordinate-input ${manualLocation.lng && !isValidLng(manualLocation.lng) ? 'invalid' : ''}`}
@@ -239,26 +266,42 @@ const LocationField = ({
     );
 };
 
-const validateDate = (dateStr) => {
-    // Basic regex for YYYY-MM-DD
-    const regex = /^\d{4}-\d{2}-\d{2}$/;
-    if (!dateStr) return true; // Allow empty initially (or handle required elsewhere)
-    return regex.test(dateStr);
+const localToday = () => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 10);
 };
 
-const CreateOdysseyModal = ({ onClose, onAddSimpleTrip, selectedCoords }) => {
-  const [tripType, setTripType] = useState('round'); // 'one-way' | 'round'
+const DateField = ({ label, value, onChange, min, max }) => (
+    <label className="journey-date">
+        {label}
+        <input type="date" className="hud-input" value={value} min={min} max={max}
+            onChange={e => onChange(e.target.value)} />
+    </label>
+);
+
+const CreateOdysseyModal = ({ places, onClose, onAddSimpleTrip, selectedCoords }) => {
+  const [tripType, setTripType] = useState('one-way'); // 'one-way' | 'round'
+  const [returnClock, setReturnClock] = useState({});
+  const [returnMode, setReturnMode] = useState(null);
   const [startCity, setStartCity] = useState('');
-  const [startDate, setStartDate] = useState('');
+  const [startDate, setStartDate] = useState(localToday);
   const [endDate, setEndDate] = useState(''); // New: Explicit End Date for Round Trip
+  const [labels, setLabels] = useState({tags:'', companions:''});
   const [tripTitle, setTripTitle] = useState('');
+  const dialogRef = useRef(null);
+  const [saving, setSaving] = useState(false);
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    dialog.showModal();
+    return () => dialog.close();
+  }, []);
   const [formError, setFormError] = useState('');
   const [selectedLocationStatus, setSelectedLocationStatus] = useState({ state: 'idle', message: '' });
   const [startManualLocation, setStartManualLocation] = useState(createManualLocation());
   
-  // Leg structure: { id: 1, destination: '', date: '', media: [] }
+  // Leg structure: { id: 1, transport: 'plane', destination: '', date: '', media: [] }
   const [legs, setLegs] = useState([
-    { id: 1, destination: '', date: '', media: [], manualLocation: createManualLocation() }
+    { id: 1, transport: 'plane', destination: '', date: '', media: [], manualLocation: createManualLocation() }
   ]);
 
   useEffect(() => {
@@ -286,11 +329,8 @@ const CreateOdysseyModal = ({ onClose, onAddSimpleTrip, selectedCoords }) => {
         : leg
     )));
 
-    apiClient.get('/geocode', {
-      params: { lat, lng },
-      signal: controller.signal
-    })
-      .then(({ data }) => {
+    places.reverse(lat, lng, controller.signal)
+      .then(data => {
         const locationName = data?.name || data?.city || fallbackLabel;
         const mappedLat = Number(data?.lat);
         const mappedLng = Number(data?.lng);
@@ -299,7 +339,7 @@ const CreateOdysseyModal = ({ onClose, onAddSimpleTrip, selectedCoords }) => {
           : manualLocation;
 
         setLegs(prev => prev.map((leg, index) => (
-          index === 0
+          index === 0 && leg.destination === fallbackLabel
             ? { ...leg, destination: locationName, manualLocation: mappedManualLocation }
             : leg
         )));
@@ -325,16 +365,26 @@ const CreateOdysseyModal = ({ onClose, onAddSimpleTrip, selectedCoords }) => {
       });
 
     return () => controller.abort();
-  }, [selectedCoords]);
+  }, [places, selectedCoords]);
 
   const fileInputRefs = useRef({});
-  const startDatePickerRef = useRef(null);
-  const endDatePickerRef = useRef(null);
-  const legDatePickerRefs = useRef({});
+  const dates = [];
+  for (const leg of legs) dates.push(leg.date || dates.at(-1) || startDate);
+  const addReturn = tripType === 'round' && legs.at(-1).destination.trim().toLowerCase() !== startCity.trim().toLowerCase();
+  const defaultTitle = [startCity, ...legs.map(leg => leg.destination)].map(name => name.trim()).filter(Boolean).join(' → ');
+  const errorRef = useRef(null);
+  useEffect(() => {
+    if (formError) errorRef.current?.scrollIntoView({ block: 'nearest' });
+  }, [formError]);
 
   const handleAddLeg = () => {
     const newId = legs.length > 0 ? Math.max(...legs.map(l => l.id)) + 1 : 1;
-    setLegs([...legs, { id: newId, destination: '', date: '', media: [], manualLocation: createManualLocation() }]);
+    requestAnimationFrame(() => {
+      const input = dialogRef.current?.querySelector(`[data-leg-id="${newId}"] .leg-destination input`);
+      input?.focus({ preventScroll: true });
+      input?.scrollIntoView({ block: 'center' });
+    });
+    setLegs([...legs, { id: newId, transport: legs.at(-1).transport, destination: '', date: '', media: [], manualLocation: createManualLocation() }]);
   };
 
   const handleRemoveLeg = (id) => {
@@ -343,11 +393,11 @@ const CreateOdysseyModal = ({ onClose, onAddSimpleTrip, selectedCoords }) => {
   };
 
   const updateLeg = (id, field, value) => {
-    setLegs(legs.map(l => l.id === id ? { ...l, [field]: value } : l));
+    setLegs(prev => prev.map(l => l.id === id ? { ...l, [field]: value } : l));
   };
 
   const updateLegManualLocation = (id, manualLocation) => {
-    setLegs(legs.map(l => l.id === id ? { ...l, manualLocation } : l));
+    setLegs(prev => prev.map(l => l.id === id ? { ...l, manualLocation } : l));
   };
 
   const handleFileClick = (legId) => {
@@ -357,174 +407,88 @@ const CreateOdysseyModal = ({ onClose, onAddSimpleTrip, selectedCoords }) => {
   };
 
   const handleFileChange = (legId, e) => {
-    const files = e.target.files;
-    if (files && files.length > 0) {
-      updateLeg(legId, 'media', files);
-    }
+    e.stopPropagation();
+    const existing = legs.find(leg => leg.id === legId).media;
+    const selected = e.target.files;
+    const added = selectNewMedia(existing, selected);
+    setFormError(added.length < selected.length ? '중복 파일, 빈 파일, 사진·영상 이외의 파일은 제외했어요.' : '');
+    updateLeg(legId, 'media', [...existing, ...added]);
+    e.target.value = '';
   };
 
-  const triggerPicker = (ref) => {
-    if (ref.current) {
-      if (typeof ref.current.showPicker === 'function') {
-        ref.current.showPicker();
-      } else {
-        ref.current.click();
-      }
-    }
-  };
-
-  const triggerLegPicker = (id) => {
-     const el = document.getElementById(`leg-picker-${id}`);
-     if (el) {
-        if (typeof el.showPicker === 'function') el.showPicker();
-        else el.click();
-     }
-  };
-
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
+    if (saving) return;
     setFormError('');
-    const startLocation = resolveLocation(startCity, startManualLocation);
-    // Validation
-    if (!startCity || !startDate || !tripTitle) {
-      setFormError("여행 이름, 출발 도시, 출발일을 입력해 주세요.");
-      return;
+    const origin = resolveLocation(startCity, startManualLocation);
+    if (!origin.coords) return setFormError('출발 도시를 입력하고 검색 결과를 선택하거나 좌표를 입력하세요.');
+    if (!startDate) return setFormError('출발일을 선택하세요.');
+    const round = tripType === 'round';
+    if (round && (!endDate || endDate < startDate)) return setFormError('돌아오는 날을 출발일과 같거나 이후로 선택하세요.');
+
+    const route = [];
+    for (const [i, leg] of legs.entries()) {
+      const location = resolveLocation(leg.destination, leg.manualLocation);
+      if (!location.coords) return setFormError(`${i + 1}번째 도착 도시를 입력하고 검색 결과를 선택하거나 좌표를 입력하세요.`);
+      if (!dates[i] || dates[i] < (dates[i - 1] || startDate) || (round && dates[i] > endDate)) {
+        return setFormError(`${i + 1}번째 이동일을 여행 기간 안에서 이동 순서에 맞게 선택하세요.`);
+      }
+      route.push({ name: location.label, ...location.coords, date: dates[i], clock: leg.clock, transport: leg.transport });
     }
-    if (startLocation.status !== 'valid') {
-      setFormError("출발 도시를 확인할 수 없어요. 추천 도시를 선택하거나 좌표를 직접 입력해 주세요.");
-      return;
-    }
-    
-    if (!validateDate(startDate)) {
-       setFormError("출발일은 YYYY-MM-DD 형식으로 입력해 주세요.");
-       return;
-    }
-    if (tripType === 'round' && endDate && !validateDate(endDate)) {
-        setFormError("돌아오는 날은 YYYY-MM-DD 형식으로 입력해 주세요.");
-        return;
-    }
-    if (tripType === 'round' && !endDate) {
-        setFormError("왕복 여행은 돌아오는 날을 입력해 주세요.");
-        return;
-    }
-    if (tripType === 'round' && endDate < startDate) {
-        setFormError("돌아오는 날은 출발일보다 빠를 수 없습니다.");
-        return;
+    if (addReturn) {
+      route.push({ name: origin.label, ...origin.coords, date: endDate, clock: returnClock, transport: returnMode || legs.at(-1).transport });
     }
 
-    for (let leg of legs) {
-      const legLocation = resolveLocation(leg.destination, leg.manualLocation);
-      if (!leg.destination || !leg.date) {
-        setFormError("모든 경유지의 도시와 이동일을 입력해 주세요.");
-        return;
+    // Keep calendar dates stable across time zones and order same-day stops.
+    let previousInstant;
+    for (const [index, leg] of route.entries()) {
+      const timing = buildTiming(leg.date, leg.clock);
+      if (!timing) return setFormError(`${index + 1}번째 구간의 출발·도착 시각을 확인하세요.`);
+      const first = timing.departure_at || timing.arrival_at;
+      if (first && previousInstant && Date.parse(first) < Date.parse(previousInstant)) {
+        return setFormError(`${index + 1}번째 구간이 이전 이동과 겹칩니다. 날짜와 시각을 확인하세요.`);
       }
-      if (legLocation.status !== 'valid') {
-        setFormError(`${leg.id}번째 경유지의 위치를 확인할 수 없어요. 추천 도시를 선택하거나 좌표를 직접 입력해 주세요.`);
-        return;
-      }
-      if (!validateDate(leg.date)) {
-         setFormError(`${leg.id}번째 경유지의 이동일은 YYYY-MM-DD 형식으로 입력해 주세요.`);
-         return;
-      }
-      if (leg.date < startDate) {
-         setFormError(`${leg.id}번째 경유지의 이동일은 출발일보다 빠를 수 없습니다.`);
-         return;
-      }
-      if (tripType === 'round' && leg.date > endDate) {
-         setFormError(`${leg.id}번째 경유지의 이동일은 돌아오는 날보다 늦을 수 없습니다.`);
-         return;
-      }
+      previousInstant = timing.arrival_at || first || previousInstant;
+      leg.timing = timing;
+      delete leg.clock;
     }
-
-    for (let i = 1; i < legs.length; i += 1) {
-      if (legs[i].date < legs[i - 1].date) {
-        setFormError("이동 경로의 날짜는 위에서 아래로 빠른 순서여야 합니다.");
-        return;
-      }
+    const submittedLegs = route.map(({ date, ...leg }, index) => ({
+      ...leg,
+      arrival: new Date(Date.parse(date + 'T12:00:00Z') + Math.floor(index * 3600000 / route.length)).toISOString()
+    }));
+    let journal;
+    try { journal = journalData(labels); }
+    catch (error) { setFormError(error.message); return; }
+    setSaving(true);
+    try {
+      await onAddSimpleTrip({
+        ...(journal.tags.length || journal.companions.length ? {journal} : {}),
+        title: tripTitle.trim() || defaultTitle,
+        origin: { name: origin.label, ...origin.coords },
+        departure: startDate + 'T09:00:00.000Z',
+        stops: submittedLegs
+      }, legs.map(leg => leg.media));
+    } catch {
+      setFormError('저장 여부를 확인하지 못했어요. 연결과 여행 기록을 확인한 뒤 다시 시도하세요.');
+    } finally {
+      setSaving(false);
     }
-
-    let submittedLegs = legs.map((l, index) => {
-        let legDate = new Date(l.date);
-        const legLocation = resolveLocation(l.destination, l.manualLocation);
-        // Default time logic: 12:00 + index
-        legDate.setHours(12 + index, 0, 0, 0); 
-        
-        return {
-            city_name: l.destination,
-            arrival_date: legDate.toISOString(),
-            lat: legLocation.coords.lat,
-            lng: legLocation.coords.lng
-        };
-    });
-
-    // Auto-append return leg if Round Trip is selected
-    if (tripType === 'round') {
-        const lastLeg = legs[legs.length - 1];
-        if (lastLeg.destination.toLowerCase() !== startCity.toLowerCase()) {
-            // If explicit End Date is provided, use that. Otherwise +1 day.
-            let returnDate;
-            if (endDate) {
-                returnDate = new Date(endDate);
-                returnDate.setHours(14, 0, 0, 0); // Afternoon return
-            } else {
-                returnDate = new Date(lastLeg.date);
-                returnDate.setDate(returnDate.getDate() + 1);
-                returnDate.setHours(10, 0, 0, 0); 
-            }
-            
-            submittedLegs.push({
-                city_name: startCity,
-                arrival_date: returnDate.toISOString(),
-                lat: startLocation.coords.lat,
-                lng: startLocation.coords.lng
-            });
-        }
-    }
-    
-    let tripStart = new Date(startDate);
-    tripStart.setHours(9, 0, 0, 0); 
-    // If start date matches first leg date, ensure tripStart is slightly earlier or same?
-    // Usually Trip Start == Arrival at First Destination is impossible (unless very short flight).
-    // But for "Simple Trip", Start Date is usually "Departure from Home".
-
-    const tripData = {
-      title: tripTitle,
-      start_city: startCity,
-      start_lat: startLocation.coords.lat,
-      start_lng: startLocation.coords.lng,
-      start_date: tripStart.toISOString(),
-      legs: submittedLegs 
-    };
-
-    const mediaFiles = legs.map(l => l.media); 
-    onAddSimpleTrip(tripData, mediaFiles);
   };
 
   return (
-    <div className="odyssey-overlay">
-      <div className="odyssey-modal hud-container">
+    <dialog className="odyssey-overlay" ref={dialogRef} aria-labelledby="trip-heading"
+      onCancel={e => { e.preventDefault(); if (!saving) onClose(); }}>
+      <div className="odyssey-modal hud-container" aria-busy={saving} onChange={() => setFormError('')}>
         
         {/* Header */}
         <div className="odyssey-header">
           <div className="header-titles">
-            <h2>새 여행 만들기</h2>
-            <span className="sub-header">도시를 입력하면 지구본 위에 여정이 그려집니다</span>
+            <h2 id="trip-heading">여행 추가</h2>
+            <span className="sub-header">출발지와 도착지를 입력하세요. 같은 날 이동하면 날짜는 그대로 두세요.</span>
           </div>
-          <button className="close-btn-ghost" onClick={onClose}><X /></button>
+          <button className="close-btn-ghost" aria-label="여행 추가 닫기" disabled={saving} onClick={onClose}><X /></button>
         </div>
 
-        {/* 1. Mission Title (Top Priority) */}
-        <div className="mission-title-wrapper">
-             <input 
-                type="text" 
-                placeholder="여행 이름 (예: 제주 가족 여행)" 
-                value={tripTitle}
-                onChange={e => setTripTitle(e.target.value)}
-                className="hud-input title-input"
-                autoFocus
-              />
-        </div>
-
-        {/* 2. Configuration Bar */}
+        <fieldset className="trip-fields" disabled={saving}>
         <div className="config-bar">
             
             {/* Type Selector */}
@@ -533,14 +497,16 @@ const CreateOdysseyModal = ({ onClose, onAddSimpleTrip, selectedCoords }) => {
                 <div className="trip-type-toggle">
                     <button 
                     className={`toggle-btn ${tripType === 'one-way' ? 'active' : ''}`}
-                    onClick={() => setTripType('one-way')}
+                    aria-pressed={tripType === 'one-way'} onClick={() => setTripType('one-way')}
                     >
+                    <ArrowRight size={16}/>
                     편도
                     </button>
                     <button 
                     className={`toggle-btn ${tripType === 'round' ? 'active' : ''}`}
-                    onClick={() => setTripType('round')}
+                    aria-pressed={tripType === 'round'} onClick={() => setTripType('round')}
                     >
+                    <ArrowLeftRight size={16}/>
                     왕복
                     </button>
                 </div>
@@ -549,88 +515,26 @@ const CreateOdysseyModal = ({ onClose, onAddSimpleTrip, selectedCoords }) => {
             {/* Origin Station */}
             <div className="config-group" style={{flex: 1.5}}>
                 <label className="section-label"><MapPin size={14}/> 출발 도시</label>
-                <LocationField
+                <LocationField places={places}
                     value={startCity}
                     onChange={setStartCity}
                     manualLocation={startManualLocation}
                     onManualChange={setStartManualLocation}
                     dropdownId="city-chips-dropdown"
-                    placeholder="예: 서울, 제주, Jeju"
+                    placeholder="출발 도시 (예: 서울)"
                     hint="추천 도시를 선택하거나, 원하는 위치는 이름과 좌표로 직접 등록하세요."
                 />
             </div>
 
-            {/* Dates */}
-            <div className="config-group" style={{flex: 1.5}}>
-                 <label className="section-label"><Calendar size={14}/> 여행 기간</label>
-                 <div className="date-group">
-                    {/* Start Date */}
-                    <div className="date-input-wrapper">
-                        <Calendar 
-                            size={16} 
-                            className="input-field-icon clickable-icon" 
-                            onClick={() => triggerPicker(startDatePickerRef)}
-                        />
-                        <input 
-                            type="text" 
-                            placeholder="출발일"
-                            value={startDate}
-                            onChange={e => setStartDate(e.target.value)}
-                            className="hud-input date-typing-input"
-                        />
-                        {!validateDate(startDate) && startDate.length > 0 && (
-                            <div className="validation-warning">
-                                <AlertCircle size={12}/> YYYY-MM-DD 형식
-                            </div>
-                        )}
-                        <input 
-                            type="date"
-                            ref={startDatePickerRef}
-                            value={startDate}
-                            onChange={e => setStartDate(e.target.value)}
-                            className="hidden-date-picker"
-                        />
-                    </div>
-                    
-                    {/* Return Date (Conditional) */}
-                    {tripType === 'round' && (
-                        <>
-                            <span style={{alignSelf:'center', color:'#00f3ff', opacity:0.5}}><ArrowRight size={14}/></span>
-                            <div className="date-input-wrapper">
-                                <Calendar 
-                                    size={16} 
-                                    className="input-field-icon clickable-icon" 
-                                    onClick={() => triggerPicker(endDatePickerRef)}
-                                />
-                                <input 
-                                    type="text" 
-                                    placeholder="돌아오는 날"
-                                    value={endDate}
-                                    onChange={e => setEndDate(e.target.value)}
-                                    className="hud-input date-typing-input"
-                                />
-                                {!validateDate(endDate) && endDate.length > 0 && (
-                                    <div className="validation-warning">
-                                        <AlertCircle size={12}/> YYYY-MM-DD 형식
-                                    </div>
-                                )}
-                                <input 
-                                    type="date"
-                                    ref={endDatePickerRef}
-                                    value={endDate}
-                                    onChange={e => setEndDate(e.target.value)}
-                                    className="hidden-date-picker"
-                                />
-                            </div>
-                        </>
-                    )}
-                 </div>
+            <div className="date-group">
+                <DateField label="출발일" value={startDate} onChange={setStartDate}/>
+                {tripType === 'round' && <DateField label="돌아오는 날" value={endDate} min={startDate} onChange={setEndDate}/>}
             </div>
         </div>
 
-        {/* 3. Itinerary / Legs */}
+        {/* Itinerary */}
         <div className="section-label" style={{marginTop: '10px'}}>
-            <Plane size={16} className="section-icon" /> 이동 경로 / 경유지
+            <ArrowRight size={16} className="section-icon" /> 이동 경로와 이동수단
         </div>
 
         {selectedLocationStatus.state !== 'idle' && (
@@ -642,12 +546,15 @@ const CreateOdysseyModal = ({ onClose, onAddSimpleTrip, selectedCoords }) => {
 
         <div className="legs-container">
             {legs.map((leg, index) => (
-              <div key={leg.id} className="leg-row">
+              <div key={leg.id} data-leg-id={leg.id} className="leg-group">
+                <TransportPicker label={`${index + 1}번째 구간 이동수단`} value={leg.transport}
+                  onChange={mode => updateLeg(leg.id, 'transport', mode)} />
+                <div className="leg-row">
                  <div className="leg-index">{index + 1}</div>
                  
                  {/* Destination */}
                  <div className="leg-destination">
-                    <LocationField
+                    <LocationField places={places}
                         value={leg.destination}
                         onChange={value => updateLeg(leg.id, 'destination', value)}
                         manualLocation={leg.manualLocation}
@@ -655,7 +562,7 @@ const CreateOdysseyModal = ({ onClose, onAddSimpleTrip, selectedCoords }) => {
                         dropdownId={`leg-dropdown-${leg.id}`}
                         placeholder="도착 도시 (예: 제주)"
                         hint="국내 도시도 바로 입력할 수 있고, 목록에 없으면 좌표로 직접 확정할 수 있어요."
-                        icon={<Plane size={14} className="input-field-icon plane-field-icon" />}
+                        icon={<MapPin size={14} className="input-field-icon" />}
                         inputClassName="hud-input glass-input"
                     />
 
@@ -677,39 +584,15 @@ const CreateOdysseyModal = ({ onClose, onAddSimpleTrip, selectedCoords }) => {
                     })()}
                  </div>
 
-                 {/* Arrival Date */}
                  <div className="leg-date">
-                    <div className="date-input-wrapper" style={{height:'42px'}}>
-                        <Calendar 
-                           size={14} 
-                           className="input-field-icon clickable-icon" 
-                           onClick={() => triggerLegPicker(leg.id)}
-                        />
-                        <input 
-                           type="text"
-                           placeholder="이동일"
-                           value={leg.date}
-                           onChange={e => updateLeg(leg.id, 'date', e.target.value)}
-                           className="hud-input glass-input date-typing-input"
-                           style={{paddingLeft: '38px', fontSize: '0.85rem'}}
-                        />
-                        {!validateDate(leg.date) && leg.date.length > 0 && (
-                            <div className="validation-warning">
-                                <AlertCircle size={12}/> 날짜 형식 확인
-                            </div>
-                        )}
-                        <input 
-                           type="date"
-                           id={`leg-picker-${leg.id}`}
-                           value={leg.date}
-                           onChange={e => updateLeg(leg.id, 'date', e.target.value)}
-                           className="hidden-date-picker"
-                        />
-                    </div>
+                    <DateField label="이동일" value={dates[index]} min={dates[index - 1] || startDate}
+                        max={tripType === 'round' ? endDate : undefined}
+                        onChange={value => updateLeg(leg.id, 'date', value)} />
                  </div>
 
                  {/* Media Action */}
                  <button 
+                    type="button" aria-label={`${index + 1}번째 구간 사진 추가`}
                     className={`media-btn ${leg.media && leg.media.length > 0 ? 'has-media' : ''}`} 
                     onClick={() => handleFileClick(leg.id)}
                  >
@@ -717,7 +600,7 @@ const CreateOdysseyModal = ({ onClose, onAddSimpleTrip, selectedCoords }) => {
                     <span>{leg.media && leg.media.length > 0 ? `${leg.media.length}개` : '사진'}</span>
                  </button>
                  <input 
-                    type="file" 
+                    type="file" accept="image/*,video/*"
                     multiple 
                     ref={el => fileInputRefs.current[leg.id] = el}
                     style={{display:'none'}}
@@ -726,31 +609,56 @@ const CreateOdysseyModal = ({ onClose, onAddSimpleTrip, selectedCoords }) => {
 
                  {/* Remove */}
                  {legs.length > 1 && (
-                     <button className="remove-leg-btn" onClick={() => handleRemoveLeg(leg.id)} title="경유지 삭제">
+                     <button type="button" className="remove-leg-btn" onClick={() => handleRemoveLeg(leg.id)} title="경유지 삭제">
                          <X size={16}/>
                      </button>
                  )}
+                </div>
+                {leg.media.length > 0 && <div className="leg-attachments">
+                  {leg.media.map(file => <div key={fileKey(file)}>
+                    <FilePreview file={file}/>
+                    <span>{file.name}</span>
+                    <button type="button" aria-label={file.name+' 제외'} onClick={() =>
+                      updateLeg(leg.id, 'media', leg.media.filter(other => other !== file))}><X size={16}/></button>
+                  </div>)}
+                </div>}
+                <LegTiming value={leg.clock} onChange={clock => updateLeg(leg.id, 'clock', clock)} />
               </div>
             ))}
-             <button className="add-leg-btn" onClick={handleAddLeg}>
+             <button type="button" className="add-leg-btn" onClick={handleAddLeg}>
                 <Plus size={14} style={{marginRight: '5px'}}/> 경유지 추가
             </button>
         </div>
 
+        {addReturn && <div className="leg-group">
+          <span>돌아오는 구간 · {legs.at(-1).destination || '마지막 도시'} → {startCity || '출발 도시'}</span>
+          <TransportPicker label="돌아오는 구간 이동수단" value={returnMode || legs.at(-1).transport}
+            onChange={setReturnMode} />
+          <LegTiming value={returnClock} onChange={setReturnClock}/>
+        </div>}
+        <label className="trip-name">여행 이름 (선택)
+          <input type="text" className="hud-input" placeholder={defaultTitle || '비워 두면 경로로 이름을 만들어요'}
+            value={tripTitle} onChange={e => setTripTitle(e.target.value)} />
+        </label>
+        <details className="trip-extra">
+          <summary>태그와 동행인 추가 (선택)</summary>
+          <TripLabels draft={labels} onChange={setLabels}/>
+        </details>
+        </fieldset>
         {formError && (
-            <div className="form-error-message">
+            <div ref={errorRef} role="alert" className="form-error-message">
                 <AlertCircle size={14} />
                 {formError}
             </div>
         )}
 
         {/* Footer */}
-        <button className="initialize-btn" onClick={handleSubmit}>
-            여행 경로 만들기
+        <button className="initialize-btn" disabled={saving} onClick={handleSubmit}>
+            {saving ? '저장 중…' : '여행 저장'}
         </button>
 
       </div>
-    </div>
+    </dialog>
   );
 };
 

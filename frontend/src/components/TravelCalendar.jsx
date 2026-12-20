@@ -1,8 +1,8 @@
-import React, { useState, useMemo } from 'react';
-import { ChevronLeft, ChevronRight, X, Calendar as CalIcon, MapPin } from 'lucide-react';
+import { useState, useMemo } from 'react';
+import { ChevronLeft, ChevronRight, X } from 'lucide-react';
 import './TravelCalendar.css';
 
-const TravelCalendar = ({ events, onClose, onSelectDate }) => {
+const TravelCalendar = ({ events, onClose }) => {
   const [viewMode, setViewMode] = useState('year'); // 'year' or 'month'
   const [currentDate, setCurrentDate] = useState(new Date());
 

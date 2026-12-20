@@ -1,277 +1,107 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import { Trash2, X, Calendar, ArrowUpDown, Globe, Route, ArrowRight } from 'lucide-react';
-import axios from 'axios';
+import { useMemo, useRef, useState } from 'react';
+import { ArrowDown, ArrowUp, ChevronLeft, ChevronRight, Search, Trash2, X, Route, BookOpen } from 'lucide-react';
+import { indexTrips, searchTrips } from '../utils/journeyLog';
+import { useModalDialog } from '../hooks/useModalDialog';
 import './EventManager.css';
-import { calculateDistance, formatDistance } from '../utils';
-import { API_BASE } from '../api/client';
 
-const EventManager = ({ onClose, onRefresh, onSelectTrip }) => {
-  // We ignore propEvents for the main list and fetch grouped data
-  const [trips, setTrips] = useState([]);
-  const [sortKey, setSortKey] = useState('start');
-  const [sortDirection, setSortDirection] = useState('desc');
-  const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(() => {
-    if (typeof window === 'undefined') return 8;
-    if (window.innerHeight <= 760) return 6;
-    if (window.innerHeight <= 920) return 8;
-    return 10;
-  });
+const PAGE_SIZE = 12;
 
-  useEffect(() => {
-    fetchTrips();
-  }, []);
+export default function EventManager({ voyage, trips, status, onClose, onRefresh, onSelectTrip, onAdd }) {
+  const dialog = useModalDialog();
+  const list = useRef(null);
+  const [query, setQuery] = useState('');
+  const [sort, setSort] = useState('start');
+  const [ascending, setAscending] = useState(false);
+  const [page, setPage] = useState(0);
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(false);
+  const rows = useMemo(() => indexTrips(trips), [trips]);
+  const results = useMemo(() => searchTrips(rows, query, sort, ascending), [rows, query, sort, ascending]);
+  const pages = Math.ceil(results.length / PAGE_SIZE);
+  const current = Math.max(0, Math.min(page, pages - 1));
+  const visible = results.slice(current * PAGE_SIZE, (current + 1) * PAGE_SIZE);
+  const go = next => {
+    setPage(next);
+    if (list.current) list.current.scrollTop = 0;
+  };
 
-  useEffect(() => {
-    const syncPageSize = () => {
-      const nextSize = window.innerHeight <= 760 ? 6 : window.innerHeight <= 920 ? 8 : 10;
-      setPageSize(nextSize);
-    };
-
-    syncPageSize();
-    window.addEventListener('resize', syncPageSize);
-    return () => window.removeEventListener('resize', syncPageSize);
-  }, []);
-
-  useEffect(() => {
-    setCurrentPage(1);
-  }, [sortKey, sortDirection, trips.length, pageSize]);
-
-  const fetchTrips = async () => {
+  const remove = async trip => {
+    const name = trip ? `‘${trip.title}’ 여행을` : `여행 기록 ${trips.length}개를 모두`;
+    if (busy || !window.confirm(`${name} 삭제할까요? 이 작업은 되돌릴 수 없어요.`)) return;
+    setBusy(true);
+    setNotice('');
     try {
-      const res = await axios.get(`${API_BASE}/events/trips`);
-      setTrips(res.data);
-    } catch (err) {
-      console.error("Failed to fetch trips", err);
+      if (trip) await voyage.management.deleteTrip(trip.id);
+      else await voyage.management.clearAll();
+      await onRefresh();
+    } catch {
+      setNotice('삭제하지 못했어요. 연결 상태를 확인한 뒤 다시 시도하세요.');
+    } finally {
+      setBusy(false);
     }
   };
-
-  const handleDeleteAll = async () => {
-    if (!window.confirm("WARNING: This will delete ALL travel data (All Trips). Continue?")) return;
-    try {
-      await axios.delete(`${API_BASE}/events/all/clear`);
-      fetchTrips();
-      onRefresh();
-      onClose();
-    } catch (err) {
-      console.error("Bulk delete failed", err);
-    }
-  };
-
-  const handleDeleteTrip = async (e, tripId) => {
-    e.stopPropagation();
-    if (!window.confirm("Are you sure you want to delete this trip and all its events?")) return;
-    try {
-        await axios.delete(`${API_BASE}/events/trips/${tripId}`);
-        setTrips(trips.filter(t => t.id !== tripId));
-        onRefresh();
-    } catch (err) {
-        console.error("Failed to delete trip", err);
-        alert("Failed to delete trip. Please try again.");
-    }
-  };
-
-  // Helper to get trip start date
-  const getTripDate = (trip) => {
-    if (trip.events && trip.events.length > 0) {
-        return new Date(trip.events[0].start_datetime);
-    }
-    return new Date(trip.created_at); // Fallback
-  };
-
-  const getTripTotalDistance = (trip) => {
-      if (!trip.events) return 0;
-      let total = 0;
-      trip.events.forEach(ev => {
-          total += calculateDistance(ev.from_lat, ev.from_lng, ev.to_lat, ev.to_lng);
-      });
-      return total;
-  };
-
-  const getTripEndDate = (trip) => {
-    if (trip.events && trip.events.length > 0) {
-      return new Date(trip.events[trip.events.length - 1].start_datetime);
-    }
-    return new Date(trip.created_at);
-  };
-
-  const getTripRoute = (trip) => {
-    if (!trip.events || trip.events.length === 0) return 'No route yet';
-    const first = trip.events[0];
-    const last = trip.events[trip.events.length - 1];
-    return `${first.from_name} -> ${last.to_name}`;
-  };
-
-  const formatDate = (value) => {
-    const date = new Date(value);
-    return `${date.getFullYear()}. ${date.getMonth() + 1}. ${date.getDate()}.`;
-  };
-
-  const formatDateRange = (trip) => {
-    const start = getTripDate(trip);
-    const end = getTripEndDate(trip);
-    if (start.toDateString() === end.toDateString()) return formatDate(start);
-    return `${formatDate(start)} - ${formatDate(end)}`;
-  };
-
-  const sortedTrips = useMemo(() => {
-    const direction = sortDirection === 'asc' ? 1 : -1;
-    return [...trips].sort((a, b) => {
-      let aValue;
-      let bValue;
-
-      switch (sortKey) {
-        case 'created':
-          aValue = new Date(a.created_at).getTime();
-          bValue = new Date(b.created_at).getTime();
-          break;
-        case 'title':
-          return direction * (a.title || '').localeCompare(b.title || '');
-        case 'legs':
-          aValue = a.events?.length || 0;
-          bValue = b.events?.length || 0;
-          break;
-        case 'distance':
-          aValue = getTripTotalDistance(a);
-          bValue = getTripTotalDistance(b);
-          break;
-        case 'start':
-        default:
-          aValue = getTripDate(a).getTime();
-          bValue = getTripDate(b).getTime();
-          break;
-      }
-
-      if (aValue === bValue) {
-        return new Date(b.created_at) - new Date(a.created_at);
-      }
-      return direction * (aValue - bValue);
-    });
-  }, [trips, sortKey, sortDirection]);
-
-  const tripCount = sortedTrips.length;
-  const legCount = sortedTrips.reduce((sum, trip) => sum + (trip.events?.length || 0), 0);
-  const totalPages = Math.max(1, Math.ceil(sortedTrips.length / pageSize));
-  const safePage = Math.min(currentPage, totalPages);
-  const pageStart = (safePage - 1) * pageSize;
-  const paginatedTrips = sortedTrips.slice(pageStart, pageStart + pageSize);
-  const pageLabelStart = sortedTrips.length === 0 ? 0 : pageStart + 1;
-  const pageLabelEnd = Math.min(pageStart + pageSize, sortedTrips.length);
 
   return (
-    <div className="manager-overlay glass-panel">
-      <div className="manager-header">
-        <div className="manager-title-block">
-          <h2>JOURNEY LOG</h2>
-          <span>{tripCount} odysseys / {legCount} legs</span>
-        </div>
-        <div className="manager-actions">
-          <label className="sort-field" title="Sort journey log">
-            <ArrowUpDown size={14} />
-            <select value={sortKey} onChange={(e) => setSortKey(e.target.value)}>
-              <option value="start">Travel date</option>
-              <option value="created">Created date</option>
-              <option value="distance">Distance</option>
-              <option value="legs">Leg count</option>
-              <option value="title">Title</option>
-            </select>
-          </label>
-          <button
-            className="sort-direction-btn"
-            onClick={() => setSortDirection(sortDirection === 'asc' ? 'desc' : 'asc')}
-            title="Toggle sort direction"
-          >
-            {sortDirection === 'asc' ? 'ASC' : 'DESC'}
-          </button>
-          <div className="divider-vertical"></div>
-          <button className="delete-all-btn" onClick={handleDeleteAll}>DELETE ALL</button>
-          <button className="close-btn" onClick={onClose}><X /></button>
-        </div>
+    <dialog ref={dialog} className="manager-overlay" aria-labelledby="log-heading"
+      onCancel={e => { e.preventDefault(); onClose(); }}>
+      <header>
+        <BookOpen size={22} />
+        <h2 id="log-heading">여행 기록</h2>
+        <span>{trips.length}개</span>
+        <button type="button" className="close-btn" aria-label="여행 기록 닫기" onClick={onClose}><X /></button>
+      </header>
+      <div className="manager-actions">
+        <label className="manager-search">
+          <Search size={18} />
+          <input type="search" value={query} placeholder="여행, 도시, 날짜, 태그, 동행인 검색" aria-label="여행 기록 검색"
+            onChange={e => { setQuery(e.target.value); go(0); }} />
+        </label>
+        <select aria-label="정렬 기준" value={sort} onChange={e => { setSort(e.target.value); go(0); }}>
+          <option value="start">여행 날짜</option>
+          <option value="created">등록 날짜</option>
+          <option value="distance">이동 거리</option>
+          <option value="legs">구간 수</option>
+          <option value="title">여행 이름</option>
+        </select>
+        <button type="button" className="log-direction" onClick={() => { setAscending(!ascending); go(0); }}>
+          {ascending ? <ArrowUp size={15}/> : <ArrowDown size={15}/>}
+          {sort === 'start' || sort === 'created' ? (ascending ? '오래된순' : '최신순') : (ascending ? '오름차순' : '내림차순')}
+        </button>
+        <small role="status">{query && `${results.length}개 검색됨`}</small>
       </div>
-      
-      <div className="manager-table">
-        <div className="manager-table-head" aria-hidden="true">
-          <span>No</span>
-          <span>Odyssey</span>
-          <span>Route</span>
-          <span>Period</span>
-          <span>Legs</span>
-          <span>Distance</span>
-          <span>Actions</span>
-        </div>
-
-        <div className="event-list">
-          {sortedTrips.length === 0 && <p className="empty-msg">No journey logs found. Start by adding a travel!</p>}
-
-          {paginatedTrips.map((trip, index) => (
-            <div key={trip.id} className="manager-table-row" onClick={() => onSelectTrip(trip)}>
-              <span className="manager-cell index">{String(pageStart + index + 1).padStart(2, '0')}</span>
-              <span className="manager-cell title" title={trip.title || `Trip #${trip.id}`}>
-                {trip.title || `Trip #${trip.id}`}
+      {notice && <p role="alert">{notice}</p>}
+      {status === 'error' && <p role="alert">목록을 갱신하지 못했어요. <button onClick={onRefresh}>다시 시도</button></p>}
+      <div className="event-list" ref={list} aria-busy={status === 'loading'}>
+        {!visible.length && (status === 'loading' ? <p role="status">여행 기록을 불러오는 중…</p> :
+          status !== 'error' && <div className="log-empty">
+            <p>{query ? '검색 결과가 없어요.' : '첫 여행을 기록해 보세요.'}</p>
+            <button onClick={() => query ? setQuery('') : onAdd()}>{query ? '검색 초기화' : '여행 추가'}</button>
+          </div>)}
+        {visible.map(trip => (
+          <div key={trip.id} className="manager-table-row">
+            <button className="open-trip-btn" type="button" onClick={() => onSelectTrip(trip)}>
+              <span className="log-place">
+                <strong>{trip.title}</strong>
+                <span title={trip.route}><Route size={15}/>{trip.route}</span>
               </span>
-              <span className="manager-cell route" title={getTripRoute(trip)}>
-                <Route size={13} />
-                {getTripRoute(trip)}
-              </span>
-              <span className="manager-cell period">
-                <Calendar size={12} />
-                {formatDateRange(trip)}
-              </span>
-              <span className="manager-cell legs">{trip.events.length} LEGS</span>
-              <span className="manager-cell distance">
-                <Globe size={10} />
-                {formatDistance(getTripTotalDistance(trip))} KM
-              </span>
-              <div className="manager-cell actions">
-                <button
-                  className="open-trip-btn"
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    onSelectTrip(trip);
-                  }}
-                  title="Open trip"
-                >
-                  <ArrowRight size={16} />
-                </button>
-                <button
-                  className="delete-trip-btn"
-                  type="button"
-                  onClick={(e) => handleDeleteTrip(e, trip.id)}
-                  title="Delete Trip"
-                >
-                  <Trash2 size={16} />
-                </button>
-              </div>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {sortedTrips.length > pageSize && (
-        <div className="manager-pagination" aria-label="Journey log pagination">
-          <span className="page-range">{pageLabelStart}-{pageLabelEnd} / {sortedTrips.length}</span>
-          <div className="page-controls">
-            <button
-              type="button"
-              onClick={() => setCurrentPage(page => Math.max(1, page - 1))}
-              disabled={safePage === 1}
-            >
-              PREV
+              <span className="log-period">{trip.period}</span>
+              <span className="log-length">{trip.distance.toLocaleString('ko-KR')} km · {trip.legs}구간</span>
+              <ChevronRight size={18}/>
             </button>
-            <span>{safePage} / {totalPages}</span>
-            <button
-              type="button"
-              onClick={() => setCurrentPage(page => Math.min(totalPages, page + 1))}
-              disabled={safePage === totalPages}
-            >
-              NEXT
+            <button className="delete-trip-btn" disabled={busy} aria-label={`${trip.title} 삭제`} onClick={() => remove(trip)}>
+              <Trash2 size={16}/>
             </button>
           </div>
-        </div>
-      )}
-    </div>
+        ))}
+      </div>
+      <footer>
+        {trips.length > 0 && <button className="log-clear" disabled={busy || status !== 'ready'} onClick={() => remove(null)}>전체 삭제</button>}
+        {pages > 1 && <>
+          <button disabled={!current} aria-label="이전 페이지" onClick={() => go(current - 1)}><ChevronLeft size={18}/></button>
+          <span>{current + 1} / {pages}</span>
+          <button disabled={current === pages - 1} aria-label="다음 페이지" onClick={() => go(current + 1)}><ChevronRight size={18}/></button>
+        </>}
+      </footer>
+    </dialog>
   );
-};
-
-export default EventManager;
+}

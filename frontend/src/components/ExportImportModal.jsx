@@ -1,15 +1,12 @@
-import React, { useState, useEffect, useMemo } from 'react';
-import axios from 'axios';
+import { useState, useEffect, useMemo } from 'react';
 import {
   Download, Upload, X, FileJson, CheckCircle2, AlertCircle,
   FileSpreadsheet, Settings, MapPin, Calendar, Plane, CheckSquare, Square, Globe,
   Clipboard, Check
 } from 'lucide-react';
-import { API_BASE } from '../api/client';
-import './DataManagement.css';
+import './ExportImportModal.css';
 import './ExportImportModal.css';
 
-const toInputDate = (iso) => iso ? new Date(iso).toISOString().split('T')[0] : '';
 const fmtDisplay  = (iso) => {
   if (!iso) return '—';
   const d = new Date(iso);
@@ -30,7 +27,8 @@ const IMPORT_SAMPLE = {
           from_lng: 126.9780,
           to_lat: 33.4996,
           to_lng: 126.5312,
-          date: '2026-06-06T09:00:00',
+          date: '2026-06-06T05:00:00+09:00',
+          end_datetime: '2026-06-06T06:15:00+09:00',
           transport: 'plane',
           note: 'Morning departure'
         }
@@ -39,17 +37,23 @@ const IMPORT_SAMPLE = {
   ]
 };
 
+const CSV_SAMPLE = [
+  'trip_title,start_datetime,from_name,to_name,from_lat,from_lng,to_lat,to_lng,transport,title,note,end_datetime',
+  '부산 여행,2026-06-06T09:00:00,서울,부산,37.5665,126.978,35.1796,129.0756,train,부산행,,2026-06-06T11:40:00'
+].join('\r\n');
+
 const IMPORT_SAMPLE_TEXT = JSON.stringify(IMPORT_SAMPLE, null, 2);
 
 const IMPORT_RULES = [
   'trips 배열이 반드시 필요합니다.',
+  '출발은 date 또는 start_datetime, 도착은 end_datetime에 시간대와 함께 입력하면 재생에 반영됩니다.',
   '여행 이름은 trip_title 또는 title 로 입력합니다.',
   '이동 기록은 routes 또는 events 배열에 넣습니다.',
   '각 이동 기록에는 출발/도착 도시, 좌표, 날짜가 필요합니다.',
   '날짜는 2026-06-06T09:00:00 같은 ISO 형식을 사용합니다.'
 ];
 
-const ExportImportModal = ({ onClose, onRefresh }) => {
+const ExportImportModal = ({ transfer, onClose, onRefresh }) => {
   // ── All trips from backend ──────────────────────────────────
   const [allTrips, setAllTrips]       = useState([]);
   const [isLoadingTrips, setIsLoadingTrips] = useState(true);
@@ -80,23 +84,23 @@ const ExportImportModal = ({ onClose, onRefresh }) => {
     const load = async () => {
       try {
         setIsLoadingTrips(true);
-        const res = await axios.get(`${API_BASE}/events/trips/summary`);
-        setAllTrips(res.data);
+        setAllTrips(await transfer.summary());
       } catch (err) {
         console.error('Failed to load trips', err);
+        setMessage({ type: 'error', text: '여행 목록을 불러오지 못했어요. 창을 다시 열어 주세요.' });
       } finally {
         setIsLoadingTrips(false);
       }
     };
     load();
-  }, []);
+  }, [transfer]);
 
   // ── Filtered trips (by date range) ─────────────────────────
   // Date filter: trips that overlap with [filterStart, filterEnd]
   const filteredTrips = useMemo(() => {
     if (!filterStart && !filterEnd) return allTrips;
-    const s = filterStart ? new Date(filterStart) : null;
-    const e = filterEnd   ? new Date(filterEnd)   : null;
+    const s = filterStart ? new Date(filterStart + 'T00:00:00') : null;
+    const e = filterEnd ? new Date(filterEnd + 'T23:59:59.999') : null;
     return allTrips.filter(t => {
       const tStart = t.start_date ? new Date(t.start_date) : null;
       const tEnd   = t.end_date   ? new Date(t.end_date)   : null;
@@ -148,35 +152,18 @@ const ExportImportModal = ({ onClose, onRefresh }) => {
       setIsExporting(true);
       setMessage(null);
 
-      const params = new URLSearchParams();
-      params.append('format', exportFormat);
-      params.append('detail_level', detailLevel);
-
-      // Prefer trip_ids when specific trips selected; fallback to date if all
-      if (selectedTrips.length < allTrips.length) {
-        params.append('trip_ids', selectedTrips.map(t => t.id).join(','));
-      } else if (filterStart || filterEnd) {
-        if (filterStart) params.append('start_date', new Date(filterStart).toISOString());
-        if (filterEnd)   params.append('end_date',   new Date(filterEnd).toISOString());
-      }
-      // else: no filter → export all
-
-      const url = `${API_BASE}/events/export/enhanced?${params.toString()}`;
-      const res = await axios.get(url, { responseType: 'blob' });
-
-      const cd = res.headers['content-disposition'];
-      let filename = `voyage_atlas_export_${detailLevel}_${new Date().toISOString().split('T')[0]}.${exportFormat === 'json' ? 'json' : 'xlsx'}`;
-      if (cd) {
-        const m = cd.match(/filename[^;=\n]*=((['"]).*?\2|[^;\n]*)/);
-        if (m?.[1]) filename = m[1].replace(/['"]/g, '');
-      }
-
-      const blobUrl = window.URL.createObjectURL(new Blob([res.data]));
+      const data = await transfer.download({
+        format: exportFormat, detail: exportFormat === 'csv' ? 'basic' : detailLevel,
+        ids: selectedTrips.map(trip => trip.id)
+      });
+      const extension = exportFormat === 'excel' ? 'xlsx' : exportFormat;
+      const filename = `voyage_atlas_${new Date().toISOString().slice(0, 10)}.${extension}`;
+      const blobUrl = window.URL.createObjectURL(data);
       Object.assign(document.createElement('a'), { href: blobUrl, download: filename }).click();
       window.URL.revokeObjectURL(blobUrl);
 
       setMessage({
-        text: `${exportFormat.toUpperCase()} 내보내기 완료! (${selectedTrips.length}개 여행, ${detailLevel} 모드)`,
+        text: `${exportFormat.toUpperCase()} 내보내기 완료! (${selectedTrips.length}개 여행)`,
         type: 'success'
       });
     } catch (err) {
@@ -189,33 +176,23 @@ const ExportImportModal = ({ onClose, onRefresh }) => {
 
   // ── Import ──────────────────────────────────────────────────
   const handleImport = async (file) => {
-    if (!file) return;
+    if (!file || isImporting) return;
+    setIsImporting(true);
+    setMessage(null);
     try {
-      setIsImporting(true);
-      setMessage(null);
-      const reader = new FileReader();
-      reader.onload = async (e) => {
-        try {
-          const json = JSON.parse(e.target.result);
-          const res = await axios.post(`${API_BASE}/events/import`, json);
-          setMessage({
-            text: `Import 성공! ${res.data.imported_trips}개 여행, ${res.data.imported_events}개 이벤트 추가됨.`,
-            type: 'success'
-          });
-          if (onRefresh) onRefresh();
-        } catch (err) {
-          const detail = err?.response?.data?.detail;
-          setMessage({
-            text: detail || 'JSON 구조를 확인해주세요. 샘플 형식과 필수 필드를 맞추면 가져올 수 있습니다.',
-            type: 'error'
-          });
-        } finally {
-          setIsImporting(false);
-        }
-      };
-      reader.readAsText(file);
-    } catch {
-      setMessage({ text: '파일 읽기 실패.', type: 'error' });
+      const result = await transfer.importFile(file);
+      setMessage({
+        text: `여행 ${result.imported_trips}개와 이동 기록 ${result.imported_events}개를 추가했어요.`,
+        type: 'success'
+      });
+      onRefresh?.();
+      transfer.summary().then(setAllTrips).catch(() => {
+        setMessage({ type: 'error', text: '가져오기는 완료됐어요. 목록을 갱신하려면 창을 다시 여세요.' });
+      });
+    } catch (err) {
+      const detail = err.response?.data?.detail;
+      setMessage({ type: 'error', text: typeof detail === 'string' ? detail : 'CSV 또는 JSON 파일 형식과 연결 상태를 확인하세요.' });
+    } finally {
       setIsImporting(false);
     }
   };
@@ -279,12 +256,14 @@ const ExportImportModal = ({ onClose, onRefresh }) => {
     }
   };
 
-  const handleDownloadSample = () => {
-    const blob = new Blob([IMPORT_SAMPLE_TEXT], { type: 'application/json' });
+  const handleDownloadSample = (csv = false) => {
+    const blob = csv
+      ? new Blob(['\uFEFF', CSV_SAMPLE], { type: 'text/csv;charset=utf-8' })
+      : new Blob([IMPORT_SAMPLE_TEXT], { type: 'application/json' });
     const blobUrl = window.URL.createObjectURL(blob);
     const link = Object.assign(document.createElement('a'), {
       href: blobUrl,
-      download: 'voyage_atlas_import_sample.json'
+      download: csv ? 'voyage_routes_sample.csv' : 'voyage_atlas_import_sample.json'
     });
     document.body.appendChild(link);
     link.click();
@@ -462,10 +441,14 @@ const ExportImportModal = ({ onClose, onRefresh }) => {
                     onClick={() => setExportFormat('excel')} type="button">
                     <FileSpreadsheet size={16} /> EXCEL
                   </button>
+                  <button className={`format-btn ${exportFormat === 'csv' ? 'active' : ''}`}
+                    onClick={() => setExportFormat('csv')} type="button">
+                    <FileSpreadsheet size={16} /> CSV
+                  </button>
                 </div>
               </div>
 
-              <div className="form-group">
+              {exportFormat === 'csv' ? <p>CSV에는 이동 경로와 구간 메모만 포함됩니다.</p> : <div className="form-group">
                 <label className="neon-label"><Settings size={14} /> DETAIL LEVEL</label>
                 <div className="detail-toggle">
                   <button className={`detail-btn ${detailLevel === 'basic' ? 'active' : ''}`}
@@ -477,7 +460,7 @@ const ExportImportModal = ({ onClose, onRefresh }) => {
                     DETAILED <span className="detail-hint">Full metadata</span>
                   </button>
                 </div>
-              </div>
+              </div>}
 
               <button
                 className="neon-btn primary wide-btn"
@@ -498,8 +481,11 @@ const ExportImportModal = ({ onClose, onRefresh }) => {
             <div className="section-label">
               <Upload size={18} /> <span>IMPORT DATA</span>
             </div>
-            <p className="section-desc">샘플 구조에 맞춘 JSON 파일을 올리면 여행과 이동 기록을 병합합니다.</p>
+            <p className="section-desc">JSON 또는 UTF-8 CSV를 올리세요. CSV는 새 여행으로 추가되며 여행 이름이 없으면 파일명을 사용합니다.</p>
 
+            <button type="button" className="epm-copy-btn" onClick={() => handleDownloadSample(true)}>
+              <Download size={16} /> CSV 예시 다운로드
+            </button>
             <div className="epm-import-guide">
               <div className="epm-guide-header">
                 <div>
@@ -517,7 +503,7 @@ const ExportImportModal = ({ onClose, onRefresh }) => {
                 <button
                   type="button"
                   className="epm-copy-btn"
-                  onClick={handleDownloadSample}
+                  onClick={() => handleDownloadSample()}
                 >
                   <Download size={14} />
                   <span>SAMPLE</span>
@@ -540,8 +526,8 @@ const ExportImportModal = ({ onClose, onRefresh }) => {
               onDragEnter={handleDrag} onDragLeave={handleDrag}
               onDragOver={handleDrag} onDrop={handleDrop}
             >
-              <input type="file" id="file-upload" className="hidden-file-input" accept=".json"
-                onChange={e => { if (e.target.files?.[0]) handleImport(e.target.files[0]); }} />
+              <input type="file" id="file-upload" className="hidden-file-input" accept=".json,.csv" disabled={isImporting}
+                onChange={e => { if (e.target.files?.[0]) handleImport(e.target.files[0]); e.target.value = ''; }} />
               <label htmlFor="file-upload" className="dropzone-label">
                 <div className="upload-icon"><Upload size={40} /></div>
                 <div className="upload-text">
@@ -554,7 +540,7 @@ const ExportImportModal = ({ onClose, onRefresh }) => {
 
         {/* Status */}
         {message && (
-          <div className={`status-message ${message.type}`}>
+          <div role="status" className={`status-message ${message.type}`}>
             {message.type === 'success' ? <CheckCircle2 size={18} /> : <AlertCircle size={18} />}
             <span>{message.text}</span>
           </div>

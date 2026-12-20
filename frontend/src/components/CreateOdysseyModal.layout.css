@@ -121,3 +121,154 @@
 .odyssey-modal::-webkit-scrollbar-thumb:hover {
   background: rgba(0, 243, 255, 0.4);
 }
+
+dialog.odyssey-overlay {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  max-width: none;
+  max-height: none;
+  height: 100dvh;
+  color: #edfaff;
+}
+dialog.odyssey-overlay:not([open]) { display: none; }
+.odyssey-modal {
+  max-height: 94dvh;
+  overscroll-behavior: contain;
+  padding: clamp(14px, 3vw, 28px);
+  gap: 14px;
+}
+.odyssey-modal > * { flex-shrink: 0; }
+.odyssey-modal .trip-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  gap: 14px;
+}
+.odyssey-modal .section-label { font-size: 14px; letter-spacing: 0; }
+.odyssey-modal .sub-header { color: #b9cad8; letter-spacing: 0; }
+.odyssey-modal .config-bar {
+  display: grid;
+  grid-template-columns: 164px minmax(0, 1fr) minmax(0, 1.25fr);
+  align-items: start;
+}
+.odyssey-modal .toggle-btn,
+.odyssey-modal .add-leg-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  font-size: 14px;
+  min-height: 40px;
+}
+.odyssey-modal .legs-container { max-height: none; overflow: visible; }
+.odyssey-modal .leg-row { align-items: start; }
+.odyssey-modal .leg-destination,
+.odyssey-modal .config-group,
+.odyssey-modal .date-group { min-width: 0; }
+.odyssey-modal .leg-date { flex: 0 0 164px; }
+.journey-date, .trip-name {
+  display: grid;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+  font-size: 14px;
+  color: #d6e8ee;
+}
+.odyssey-modal .journey-date input {
+  color-scheme: dark;
+  padding: 0 7px;
+  min-width: 0;
+  width: 100%;
+}
+.odyssey-modal .hud-input-wrapper.dropdown-container { z-index: auto; }
+.odyssey-modal .dropdown-container:focus-within { z-index: 55; }
+.odyssey-modal .city-chips.floating-chips { display: flex; max-height: min(200px, 35dvh); overflow-y: auto; overscroll-behavior: contain; }
+.odyssey-modal .city-chip { min-height: 36px; font-size: 14px; }
+.odyssey-modal .city-result { font-size: 14px; overflow-wrap: anywhere; }
+.odyssey-modal .manual-location-toggle { min-height: 32px; }
+.odyssey-modal .location-confirm-chip { flex-wrap: wrap; overflow-wrap: anywhere; border-radius: 6px; }
+.odyssey-modal :focus-visible { outline: 2px solid #ffc77a; outline-offset: 2px; }
+.odyssey-modal .initialize-btn:disabled { opacity: .65; cursor: wait; }
+@media (max-width: 930px) {
+  .odyssey-modal .config-bar { grid-template-columns: 1fr; gap: 10px; }
+  .odyssey-modal .legs-container, .odyssey-modal .config-bar { padding: 10px; }
+  .odyssey-modal .leg-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto auto;
+    padding: 0;
+    gap: 8px;
+  }
+  .odyssey-modal .leg-index { grid-row: 1; }
+  .odyssey-modal .leg-destination { grid-row: 2; grid-column: 1 / -1; }
+  .odyssey-modal .leg-date { grid-row: 3; grid-column: 1 / -1; }
+  .odyssey-modal .media-btn, .odyssey-modal .remove-leg-btn,
+  .odyssey-modal .close-btn-ghost { min-width: 44px; min-height: 44px; }
+  .odyssey-modal .hud-input, .odyssey-modal .manual-coordinate-input { font-size: 16px; }
+  .odyssey-modal .date-group { flex-wrap: wrap; }
+  .odyssey-modal .journey-date { min-width: 152px; }
+  .odyssey-modal .manual-location-toggle,
+  .odyssey-modal .city-chip,
+  .odyssey-modal .manual-coordinate-input,
+  .odyssey-modal .toggle-btn,
+  .odyssey-modal .add-leg-btn { min-height: 44px; }
+  .odyssey-modal { scroll-padding-bottom: 78px; }
+  .odyssey-modal .initialize-btn {
+    position: sticky;
+    bottom: 0;
+    z-index: 52;
+    padding-bottom: calc(15px + env(safe-area-inset-bottom));
+  }
+  .odyssey-modal .header-titles h2 { font-size: 20px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  dialog.odyssey-overlay, .odyssey-modal * { animation: none; transition: none; }
+}
+
+.odyssey-modal .leg-group { display: grid; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+.odyssey-modal .leg-group > span { font-size: 14px; overflow-wrap: anywhere; }
+
+.atlas-view .odyssey-modal {
+  background: #091a23;
+  border-color: #365057;
+  border-radius: 20px;
+  box-shadow: 0 16px 60px #0006;
+}
+.atlas-view .odyssey-modal :is(h2, .section-label, .initialize-btn, .toggle-btn, .sub-header, .hud-input, .city-chip) {
+  font-family: var(--font-main);
+  letter-spacing: 0;
+  text-shadow: none;
+}
+.atlas-view .odyssey-modal h2 { font-size: 23px; color: #f1fbfa; margin-bottom: 6px; }
+.atlas-view .odyssey-modal .sub-header { font-size: 14px; line-height: 1.5; }
+.atlas-view .odyssey-modal :is(.config-bar, .legs-container) { border-color: #26414b; background: #07151d; border-radius: 12px; }
+.atlas-view .odyssey-modal .hud-input { border-radius: 8px; border: 1px solid #42616b; background: #0d222d; font-size: 16px; }
+.atlas-view .odyssey-modal .hud-input::placeholder { color: #9ab1b9; }
+.atlas-view .odyssey-modal :is(.toggle-btn.active,.initialize-btn) {
+  color: #06272b;
+  background: var(--primary);
+  border-radius: 9px;
+  clip-path: none;
+  box-shadow: none;
+}
+.atlas-view .odyssey-modal .initialize-btn { font-size: 17px; }
+.atlas-view .odyssey-modal .location-confirm-chip small { display: none; }
+.atlas-view .odyssey-modal .manual-location-toggle { color: #a7c8ce; font-size: 13px; }
+.atlas-view .odyssey-modal .legs-container .leg-row { background: transparent; }
+.atlas-view .odyssey-modal .leg-group { gap: 12px; }
+.atlas-view .odyssey-modal .leg-group + .leg-group { border-top: 1px solid #31505b; padding-top: 18px; }
+@media (max-width: 930px) {
+  .atlas-view .odyssey-modal .leg-row { grid-template-columns: 1fr auto auto; }
+  .atlas-view .odyssey-modal .leg-destination { grid-row: 1; }
+  .atlas-view .odyssey-modal .leg-index { grid-row: 2; }
+  .atlas-view .odyssey-modal .leg-date { grid-row: 2; grid-column: 1; }
+  .atlas-view .odyssey-modal .leg-index { display: none; }
+  .atlas-view .odyssey-modal :is(.media-btn,.remove-leg-btn) { grid-row: 2; align-self: end; }
+}
+@media (max-width: 380px) {
+  .atlas-view .odyssey-modal .leg-date { grid-column: 1 / -1; }
+  .atlas-view .odyssey-modal :is(.media-btn,.remove-leg-btn) { grid-row: 3; }
+}

@@ -1,0 +1,35 @@
+.trip-dashboard-overlay dialog.stop-note {
+  box-sizing: border-box;
+  margin: auto;
+  padding: 22px;
+  border: 1px solid #36555f;
+  border-radius: 16px;
+  background: #0d202b;
+  color: #f3fafc;
+  width: min(440px, 94vw);
+  max-height: 90dvh;
+  overflow-wrap: anywhere;
+}
+.stop-note::backdrop { background: #010b13bc; }
+.stop-note h2 { font: 700 19px var(--font-main); margin: 0; }
+.stop-note p { margin: 6px 0 14px; color: #bdd1db; font-size: 14px; }
+.stop-note p[role=alert] { color: #ffbba8; }
+.stop-note textarea {
+  background: #07151d; color: white; border: 1px solid #496571; border-radius: 9px;
+  padding: 12px; width: 100%; box-sizing: border-box; font: 16px/1.6 var(--font-main); resize: vertical;
+}
+.stop-note textarea::placeholder { color: #9cb5c0; }
+.stop-note footer { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
+.stop-note button { min-height: 44px; padding: 0 18px; border-radius: 10px; background: #203945; color: white; border: none; cursor: pointer; }
+.stop-note button[type=submit] { background: #83e8da; color: #082325; font-weight: 700; }
+.stop-note button:disabled { opacity: .55; cursor: default; }
+
+.stop-fields { display:grid; gap:10px; margin-top:6px; }
+.stop-fields label { display:grid; gap:6px; min-width:0; font-size:14px; color:#cee3eb; }
+.stop-fields .stop-best { display:flex; align-items:center; min-height:40px; color:#ffda98; }
+.trip-dashboard-container .stop-fields input[type=checkbox] { appearance:auto; -webkit-appearance:checkbox; width:19px; height:19px; accent-color:#ffda98; }
+.stop-fields > div { display:grid; grid-template-columns:1fr 1fr; gap:12px; }
+.stop-fields select,.stop-fields input[type=number] { box-sizing:border-box; width:100%; min-height:44px; padding:7px; font:16px var(--font-main); color:white; border-radius:8px; border:1px solid #496571; background:#07151d; }
+@media(max-height:720px){.stop-note textarea {height:84px;} .trip-dashboard-overlay dialog.stop-note {padding:15px;overflow:auto;}}
+
+.trip-dashboard-container .stop-note :focus-visible {outline:2px solid #89eddf; outline-offset:2px;}

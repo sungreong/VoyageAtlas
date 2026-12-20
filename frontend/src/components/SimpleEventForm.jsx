@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { Plus, Trash2, Camera, MapPin, Calendar, X } from 'lucide-react';
 
 const SimpleEventForm = ({ onAddSimpleTrip, onClose }) => {
@@ -33,7 +33,6 @@ const SimpleEventForm = ({ onAddSimpleTrip, onClose }) => {
     e.preventDefault();
     
     const finalLegs = [...legs];
-    let returnFiles = [];
     
     if (isRoundTrip && returnDate) {
       finalLegs.push({ 

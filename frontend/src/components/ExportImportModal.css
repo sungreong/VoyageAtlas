@@ -1,10 +1,282 @@
-/* ============================================================
-   ExportImportModal.css — Export/Import 전용 스타일
-   모든 클래스는 epm- 접두사로 기존 스타일과 완전히 격리
-   ============================================================ */
+.dm-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 2rem;
+  border-bottom: 2px solid rgba(0, 255, 238, 0.2);
+  padding-bottom: 1.5rem;
+}
 
-/* ── 기간 필터 패널 ── */
-.epm-date-panel {
+.dm-header h2 {
+  font-family: 'Orbitron', sans-serif;
+  letter-spacing: 2px;
+  text-shadow: 0 0 10px rgba(0, 255, 238, 0.5);
+  margin: 0;
+}
+
+/* Close/Icon Button Styling */
+.icon-btn-secondary {
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.2);
+  color: rgba(255, 255, 255, 0.7);
+  width: 40px;
+  height: 40px;
+  border-radius: 8px; /* Slightly rounded for sci-fi look */
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.3s ease;
+}
+
+.icon-btn-secondary:hover {
+  background: rgba(255, 51, 102, 0.2); /* Reddish tint for close */
+  border-color: #ff3366;
+  color: #ff3366;
+  box-shadow: 0 0 15px rgba(255, 51, 102, 0.4);
+  transform: rotate(90deg); /* Interactive spin */
+}
+/* ── Trip Selection Panel (Export Modal) ── */
+.trip-selection-panel {
+  border: 1px solid rgba(0, 255, 238, 0.2);
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(0, 255, 238, 0.03);
+}
+
+.trip-select-all-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 10px 14px;
+  background: rgba(0, 255, 238, 0.07);
+  border-bottom: 1px solid rgba(0, 255, 238, 0.15);
+  cursor: pointer;
+  transition: background 0.2s;
+  user-select: none;
+}
+
+.trip-select-all-row:hover {
+  background: rgba(0, 255, 238, 0.13);
+}
+
+.trip-checkbox {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.trip-select-all-label {
+  font-size: 0.8rem;
+  font-family: 'Orbitron', sans-serif;
+  letter-spacing: 1px;
+  color: var(--neon-cyan);
+  flex: 1;
+}
+
+.trip-count-badge {
+  font-size: 0.75rem;
+  background: rgba(0, 255, 238, 0.15);
+  border: 1px solid rgba(0, 255, 238, 0.3);
+  color: var(--neon-cyan);
+  border-radius: 12px;
+  padding: 2px 10px;
+  font-family: 'Orbitron', sans-serif;
+  letter-spacing: 0.5px;
+}
+
+.trip-cards-list {
+  max-height: 240px;
+  overflow-y: auto;
+  padding: 6px 0;
+}
+
+.trip-cards-list::-webkit-scrollbar {
+  width: 4px;
+}
+.trip-cards-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+.trip-cards-list::-webkit-scrollbar-thumb {
+  background: rgba(0, 255, 238, 0.3);
+  border-radius: 4px;
+}
+
+.trip-card-select {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  cursor: pointer;
+  transition: background 0.2s, border-left 0.2s;
+  border-left: 3px solid transparent;
+  user-select: none;
+}
+
+.trip-card-select:hover {
+  background: rgba(0, 255, 238, 0.06);
+}
+
+.trip-card-select.selected {
+  background: rgba(0, 255, 238, 0.08);
+  border-left: 3px solid var(--neon-cyan);
+}
+
+.trip-card-select.excluded {
+  background: transparent;
+  border-left: 3px solid rgba(255, 255, 255, 0.06);
+  opacity: 0.45;
+}
+
+.trip-card-select.excluded:hover {
+  opacity: 0.75;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+/* Date filter clear button */
+.date-clear-btn {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: rgba(255, 60, 60, 0.1);
+  border: 1px solid rgba(255, 60, 60, 0.3);
+  color: rgba(255, 100, 100, 0.9);
+  font-size: 0.75rem;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  align-self: flex-end;
+  margin-bottom: 2px;
+  transition: all 0.2s;
+}
+
+.date-clear-btn:hover {
+  background: rgba(255, 60, 60, 0.25);
+  border-color: rgba(255, 80, 80, 0.7);
+}
+
+
+.trip-card-check {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
+
+.trip-card-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.trip-card-title {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-bottom: 4px;
+}
+
+.trip-card-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.trip-card-dates {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.72rem;
+  color: rgba(255,255,255,0.5);
+}
+
+.trip-card-destinations {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.dest-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  font-size: 0.68rem;
+  background: rgba(0, 180, 220, 0.12);
+  border: 1px solid rgba(0, 200, 255, 0.25);
+  color: rgba(0, 220, 255, 0.85);
+  border-radius: 10px;
+  padding: 2px 7px;
+  white-space: nowrap;
+}
+
+.dest-tag.more {
+  background: rgba(255, 255, 255, 0.06);
+  border-color: rgba(255, 255, 255, 0.15);
+  color: rgba(255, 255, 255, 0.4);
+}
+
+.trip-loading,
+.trip-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 30px 0;
+  color: rgba(255, 255, 255, 0.35);
+  font-size: 0.82rem;
+}
+
+@keyframes spin {
+  from { transform: rotate(0deg); }
+  to   { transform: rotate(360deg); }
+}
+
+.spinning {
+  animation: spin 1.2s linear infinite;
+}
+
+/* ── Date Range Adjustment Panel ── */
+.export-sub-label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.72rem;
+  font-family: 'Orbitron', sans-serif;
+  letter-spacing: 1px;
+  color: rgba(0, 255, 238, 0.7);
+  text-transform: uppercase;
+  margin-bottom: 6px;
+}
+
+.date-reset-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: auto;
+  background: rgba(255, 180, 0, 0.1);
+  border: 1px solid rgba(255, 180, 0, 0.35);
+  color: rgba(255, 200, 60, 0.9);
+  font-size: 0.68rem;
+  font-family: 'Orbitron', sans-serif;
+  letter-spacing: 0.5px;
+  padding: 3px 8px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: all 0.2s;
+}
+
+.date-reset-btn:hover {
+  background: rgba(255, 180, 0, 0.22);
+  border-color: rgba(255, 200, 60, 0.7);
+}
+
+.date-range-panel {
   border: 1px solid rgba(0, 255, 238, 0.18);
   border-radius: 10px;
   background: rgba(0, 255, 238, 0.025);
@@ -14,234 +286,64 @@
   gap: 10px;
 }
 
-.epm-date-hint-row {
+.date-range-hint {
+  font-size: 0.72rem;
+  color: rgba(255, 255, 255, 0.45);
+  line-height: 1.4;
+  flex: 1;
+}
+
+/* hint와 clear 버튼을 같은 행에 */
+.date-range-hint-row {
   display: flex;
   align-items: center;
   gap: 8px;
 }
 
-.epm-date-hint {
-  flex: 1;
-  font-size: 0.72rem;
-  color: rgba(255, 255, 255, 0.45);
-  line-height: 1.4;
+
+.date-range-inputs {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr; /* 입력 | ~ | 입력 */
+  align-items: flex-end;
+  gap: 8px;
 }
 
-.epm-clear-btn {
-  flex-shrink: 0;
-  width: 24px;
-  height: 24px;
-  border-radius: 50%;
-  background: rgba(255, 60, 60, 0.12);
-  border: 1px solid rgba(255, 60, 60, 0.35);
-  color: rgba(255, 110, 110, 0.9);
-  font-size: 0.7rem;
-  cursor: pointer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.2s;
-}
-
-.epm-clear-btn:hover {
-  background: rgba(255, 60, 60, 0.28);
-  border-color: rgba(255, 80, 80, 0.7);
-}
-
-/* 날짜 입력 행: 레이블 / 입력창 / ~ / 레이블 / 입력창 을 깔끔하게 배치 */
-.epm-date-row {
-  display: flex;
-  align-items: flex-end;  /* 레이블+입력 쌍이 아래 기준 정렬 */
-  gap: 0;
-}
-
-.epm-date-field {
+.date-field {
   flex: 1;
   display: flex;
   flex-direction: column;
   gap: 4px;
-  min-width: 0;
 }
 
-.epm-date-label {
+.date-field-label {
   font-size: 0.65rem;
   font-family: 'Orbitron', sans-serif;
-  color: rgba(0, 255, 238, 0.65);
+  color: rgba(0, 255, 238, 0.6);
   letter-spacing: 0.8px;
   text-transform: uppercase;
 }
 
-.epm-date-input {
+.date-input {
   width: 100%;
-  box-sizing: border-box;
-  background: rgba(0, 0, 0, 0.4);
-  border: 1px solid rgba(0, 255, 238, 0.3);
-  padding: 8px 10px;
-  color: #fff;
-  font-family: 'Rajdhani', sans-serif;
-  font-size: 0.95rem;
-  border-radius: 6px;
-  transition: all 0.2s;
+  padding: 8px 10px !important;
+  font-size: 0.88rem !important;
   color-scheme: dark;
 }
 
-.epm-date-input:focus {
-  outline: none;
-  border-color: var(--neon-cyan);
-  background: rgba(0, 255, 238, 0.05);
-  box-shadow: 0 0 10px rgba(0, 255, 238, 0.12);
-}
-
-/* ~ 구분자: 고정 너비, input 높이 중앙에 오도록 padding 조정 */
-.epm-date-sep {
-  flex-shrink: 0;
-  width: 28px;
-  text-align: center;
-  font-size: 0.95rem;
+.date-range-sep {
+  font-size: 1rem;
   color: rgba(0, 255, 238, 0.5);
   font-weight: bold;
-  /* input padding(8px) + border(1px) × 2 = 18px → 절반 9px + 여유 */
-  padding-bottom: 9px;
+  flex-shrink: 0;
+  align-self: flex-end;
+  padding-bottom: 10px; /* input 중앙 높이와 맞추기 */
 }
 
-/* ── 서브 레이블 (여행 선택, 기간 필터 등 섹션 구분) ── */
-.epm-sub-label {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  font-size: 0.72rem;
-  font-family: 'Orbitron', sans-serif;
-  letter-spacing: 1px;
-  color: rgba(0, 255, 238, 0.7);
-  text-transform: uppercase;
+.neon-btn.primary:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
 }
 
-/* ── Import guide ── */
-.epm-import-guide {
-  border: 1px solid rgba(0, 255, 238, 0.16);
-  border-radius: 10px;
-  background: rgba(0, 255, 238, 0.028);
-  padding: 14px;
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
-}
-
-.epm-guide-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.epm-guide-kicker {
-  display: block;
-  margin-bottom: 4px;
-  color: rgba(0, 255, 238, 0.62);
-  font-family: 'Orbitron', sans-serif;
-  font-size: 0.62rem;
-  letter-spacing: 1.2px;
-}
-
-.epm-guide-header h3 {
-  margin: 0;
-  color: rgba(240, 255, 255, 0.94);
-  font-size: 1rem;
-  line-height: 1.2;
-}
-
-.epm-copy-btn {
-  flex: 0 0 auto;
-  min-height: 30px;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 0 10px;
-  border: 1px solid rgba(0, 255, 238, 0.28);
-  border-radius: 7px;
-  background: rgba(0, 255, 238, 0.08);
-  color: var(--neon-cyan);
-  font-family: 'Orbitron', sans-serif;
-  font-size: 0.62rem;
-  letter-spacing: 0.8px;
-  cursor: pointer;
-  transition: background 0.2s ease, border-color 0.2s ease, color 0.2s ease;
-}
-
-.epm-copy-btn:hover,
-.epm-copy-btn.copied {
-  background: rgba(0, 255, 238, 0.18);
-  border-color: rgba(0, 255, 238, 0.55);
-  color: #fff;
-}
-
-.epm-rule-list {
-  margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 6px;
-  list-style: none;
-}
-
-.epm-rule-list li {
-  position: relative;
-  padding-left: 14px;
-  color: rgba(230, 245, 255, 0.66);
-  font-size: 0.78rem;
-  line-height: 1.35;
-}
-
-.epm-rule-list li::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0.55em;
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: rgba(0, 255, 238, 0.75);
-  box-shadow: 0 0 8px rgba(0, 255, 238, 0.35);
-}
-
-.epm-sample-code {
-  max-height: 230px;
-  margin: 0;
-  overflow: auto;
-  border: 1px solid rgba(255, 255, 255, 0.08);
-  border-radius: 8px;
-  background: rgba(0, 0, 0, 0.34);
-  padding: 12px;
-  color: rgba(235, 255, 255, 0.86);
-  font-size: 0.72rem;
-  line-height: 1.45;
-  white-space: pre;
-}
-
-.epm-sample-code code {
-  font-family: 'Rajdhani', Consolas, monospace;
-}
-
-.epm-sample-code::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-
-.epm-sample-code::-webkit-scrollbar-track {
-  background: rgba(255, 255, 255, 0.04);
-}
-
-.epm-sample-code::-webkit-scrollbar-thumb {
-  background: rgba(0, 255, 238, 0.3);
-  border-radius: 5px;
-}
-
-@media (max-width: 980px) {
-  .epm-guide-header {
-    align-items: stretch;
-    flex-direction: column;
-  }
-
-  .epm-copy-btn {
-    justify-content: center;
-  }
-}
+@media (max-width: 980px) { .dm-header { align-items: flex-start; gap: 1rem; } }

@@ -2,7 +2,7 @@ import os
 import exifread
 from PIL import Image
 from PIL.ExifTags import TAGS, GPSTAGS
-from geopy.geocoders import Nominatim
+from .location_provider import LocationProvider, default_provider
 from hachoir.parser import createParser
 from hachoir.metadata import extractMetadata
 from hachoir.core import config as hachoir_config
@@ -96,25 +96,19 @@ def extract_video_metadata(file_path):
         
     return metadata
 
-def reverse_geocode(lat, lng):
-    """Convert coordinates to city/country using Nominatim (OpenStreetMap)."""
+def reverse_geocode(lat, lng, *, provider: LocationProvider = default_provider):
+    """Never substitute the nearest known city for missing photo metadata."""
     if lat is None or lng is None:
         return None, None
-        
     try:
-        geolocator = Nominatim(user_agent="voyage_atlas_analyzer")
-        location = geolocator.reverse((lat, lng), language='en', timeout=5)
-        if location and 'address' in location.raw:
-            address = location.raw['address']
-            city = address.get('city') or address.get('town') or address.get('village') or address.get('suburb')
-            country = address.get('country')
-            return city, country
-    except Exception as e:
-        logger.error(f"Geocoding failed: {e}")
-        
-    return None, None
+        address = provider.reverse(lat, lng, language="en", locality=False)
+        return address.city, address.country
+    except Exception as exc:
+        logger.error("Geocoding failed: %s", exc)
+        return None, None
 
-def analyze_media(file_path):
+
+def analyze_media(file_path, *, provider: LocationProvider = default_provider):
     """
     Main entry point: Flexible common function for any media type.
     Detects type and extracts metadata including reverse geocoding.
@@ -129,8 +123,8 @@ def analyze_media(file_path):
         metadata = {"captured_at": None, "lat": None, "lng": None, "city": None, "country": None}
         
     # Attempt Geocoding if coordinates found
-    if metadata["lat"] and metadata["lng"]:
-        city, country = reverse_geocode(metadata["lat"], metadata["lng"])
+    if metadata["lat"] is not None and metadata["lng"] is not None:
+        city, country = reverse_geocode(metadata["lat"], metadata["lng"], provider=provider)
         metadata["city"] = city
         metadata["country"] = country
         

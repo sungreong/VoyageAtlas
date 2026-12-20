@@ -272,35 +272,16 @@
 }
 
 /* --- FAB POSITIONING (CRITICAL FIX) --- */
-.fab-upload {
-  position: absolute !important;
-  bottom: 40px !important;
-  right: 40px !important;
-  width: 64px !important;
-  height: 64px !important;
-  border-radius: 50% !important;
-  background: var(--primary) !important;
-  color: #000 !important;
-  border: none !important;
-  box-shadow: 0 8px 25px rgba(0, 242, 255, 0.4) !important;
-  cursor: pointer !important;
-  display: flex !important;
-  align-items: center !important;
-  justify-content: center !important;
-  transition: all 0.3s !important;
-  z-index: 1000 !important;
-}
-
-.fab-upload:hover {
-  transform: translateY(-5px) scale(1.05) !important;
-}
-
 .upload-picker-menu {
   position: absolute !important;
-  bottom: 110px !important;
-  right: 40px !important;
-  width: 260px !important;
-  background: var(--glass-heavy);
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(320px, calc(100% - 28px));
+  max-height: 65%;
+  overflow: auto;
+  box-sizing: border-box;
+  background: #0c202b;
   backdrop-filter: blur(20px);
   border: 1px solid var(--glass-border);
   border-radius: 12px;
@@ -419,3 +400,99 @@
 @keyframes fadeIn { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes slideUp { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
 
+
+dialog.trip-dashboard-overlay {
+  margin: 0;
+  max-width: none;
+  max-height: none;
+  border: none;
+  padding: 0;
+  height: 100dvh;
+  color: #e6f3f6;
+  background: #030b12f2;
+  animation: none;
+}
+dialog.trip-dashboard-overlay:not([open]) { display: none; }
+.trip-dashboard-overlay .trip-dashboard-container { height: min(94dvh, 900px); }
+.trip-dashboard-overlay .dashboard-hero.compact { height: auto; min-height: 96px; padding: 16px 62px 16px 24px; box-sizing: border-box; }
+.trip-dashboard-overlay .hero-overlay-gradient { background: linear-gradient(90deg, #06151df5, #06151d88); }
+.trip-dashboard-overlay .trip-title.small {
+  font: 650 clamp(20px, 2.7vw, 30px)/1.3 var(--font-main);
+  overflow-wrap: anywhere;
+  max-height: 16dvh;
+  overflow-y: auto;
+}
+.trip-dashboard-overlay .trip-period.small { flex-wrap: wrap; gap: 6px; font: 13px var(--font-main); }
+.trip-dashboard-overlay .close-dashboard-btn { width: 44px; height: 44px; color: white; background: #091a23e8; top: 10px; right: 10px; }
+.trip-dashboard-overlay .dashboard-nav-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: auto;
+  overflow: visible;
+  padding: 0 18px;
+  background: #0e222c;
+}
+.trip-dashboard-overlay .nav-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; }
+.trip-dashboard-overlay .nav-tab {
+  height: 48px;
+  letter-spacing: 0;
+  color: #bfd2d6;
+  font: 600 14px var(--font-main);
+  gap: 6px;
+}
+.trip-dashboard-overlay .nav-tab.active { color: var(--primary); }
+.trip-dashboard-overlay .nav-filters {
+  position: static;
+  padding-block: 6px;
+  margin: 0;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  gap: 6px;
+}
+.trip-dashboard-overlay .filter-chip { flex: none; border-radius: 12px; min-height: 36px; font-size: 14px; }
+.trip-dashboard-overlay .dashboard-content { overscroll-behavior: contain; padding-bottom: 100px; }
+.trip-dashboard-overlay .ledger-route { flex-wrap: wrap; }
+.trip-dashboard-overlay .ledger-route strong { white-space: normal; overflow-wrap: anywhere; }
+.trip-dashboard-overlay .journey-ledger-row { content-visibility: auto; contain-intrinsic-size: auto 82px; }
+.trip-dashboard-overlay .ledger-subline, .trip-dashboard-overlay .ledger-date,
+.trip-dashboard-overlay .memory-empty { font: 13px var(--font-main); color: #b5cbd1; }
+.trip-dashboard-overlay .memory-thumb { width: 44px; height: 44px; }
+.trip-dashboard-overlay .add-memories-btn.compact { min-height: 40px; }
+
+@media (max-width: 780px) {
+  .trip-dashboard-overlay .dashboard-nav-bar { padding: 0 8px; }
+  .trip-dashboard-overlay .nav-tab { gap: 4px; font-size: 13px; }
+  .trip-dashboard-overlay .dashboard-content { padding: 14px 12px 84px; }
+  .trip-dashboard-overlay .dashboard-hero.compact { padding-left: 16px; }
+  .trip-dashboard-overlay .journey-ledger-row { grid-template-columns: 30px minmax(0, 1fr); padding: 12px 9px; gap: 6px; }
+  .trip-dashboard-overlay .journey-ledger-row .ledger-index { width: 30px; font-size: 11px; }
+  .trip-dashboard-overlay .journey-ledger-row .ledger-memory.muted { display: none; }
+  .trip-dashboard-overlay .journey-ledger-row.stay .ledger-date { display: none; }
+
+  .trip-dashboard-overlay .memory-preview-strip { flex-wrap: wrap; }
+}
+@media (max-height: 520px) {
+  .trip-dashboard-overlay .dashboard-hero.compact { min-height: 58px; padding-block: 8px; }
+  .trip-dashboard-overlay .trip-period.small { display: none; }
+}
+
+.upload-picker-menu .close-picker { position: absolute; right: 5px; top: 5px; width: 44px; height: 44px; }
+.upload-picker-menu .picker-item { min-height: 44px; }
+.trip-dashboard-overlay .gallery-context { flex-flow: row wrap; justify-content: space-between; align-items: center; }
+.trip-album .gallery-add {
+  display: inline-flex; align-items: center; gap: 5px; min-height: 44px;
+  border: none; background: var(--primary); color: #062128;
+  border-radius: 10px; padding: 0 12px; font: 700 14px var(--font-main); cursor: pointer;
+}
+
+.trip-dashboard-overlay .nav-tab { justify-content: center; padding-inline: 2px; min-width: 0; }
+.trip-dashboard-overlay .nav-tab small { font-size: 12px; font-variant-numeric: tabular-nums; }
+.trip-dashboard-overlay .nav-tab.active { background: #163640; }
+.trip-dashboard-overlay .filter-chip { min-height: 44px; }
+.trip-dashboard-overlay :is(.nav-tab,.filter-chip):focus-visible { outline: 2px solid #ffd494; outline-offset: -3px; }
+@media (max-width: 520px) {
+  .trip-dashboard-overlay .nav-tab small { display: none; }
+}
+
+.trip-dashboard-overlay .upload-notice { display: flex; align-items: center; justify-content: space-between; background: #113836; padding-inline: 18px; color: #acfae7; font-size: 14px; }
+.trip-dashboard-overlay .upload-notice button { min-width: 44px; min-height: 44px; color: inherit; cursor: pointer; }

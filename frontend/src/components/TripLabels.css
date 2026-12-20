@@ -1,0 +1,7 @@
+.trip-labels, .expense-fields { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; margin:12px 0; }
+.trip-labels label, .expense-fields label { display:grid; gap:6px; color:#cee1e8; font:14px var(--font-main); }
+.trip-labels input, .expense-fields input { width:100%; min-width:0; box-sizing:border-box; padding:10px; min-height:44px; font:16px var(--font-main); border-radius:8px; border:1px solid #42606d; background:#0b1a23; color:white; }
+.trip-labels input::placeholder { color:#9cb6c1; }
+.trip-extra { color:#bcd9e0; font:14px var(--font-main); margin:10px 0; }
+.trip-extra summary { cursor:pointer; padding-block:10px; }
+@media(max-width:600px){.trip-labels {grid-template-columns:1fr;}}

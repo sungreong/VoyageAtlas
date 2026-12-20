@@ -4,13 +4,17 @@ from sqlmodel import Session, select
 from sqlalchemy.orm import selectinload
 from typing import List, Optional
 from models import TravelEvent, Trip, EventMedia, TripPreparation
+from utils.journal import TripJournal, StopJournal, FavoriteUpdate
 import boto3
 import os
 from database import get_session
 from utils.geocoder import geocode_city
 from pydantic import BaseModel, ConfigDict
 from datetime import datetime
-import urllib.parse
+from typing import Literal
+from utils.media_storage import MediaStorage, S3MediaStorage
+from utils.route_csv import export_csv
+from utils.travel_time import TravelTiming, import_timing
 import tempfile
 import shutil
 from utils.media_analyzer import analyze_media
@@ -28,15 +32,22 @@ def get_s3_client():
         aws_secret_access_key=os.getenv('MINIO_SECRET_KEY', 'minioadmin')
     )
 
+def get_media_storage() -> MediaStorage:
+    return S3MediaStorage(get_s3_client())
+
+
 router = APIRouter(prefix="/events", tags=["events"])
 
 class ItineraryLeg(BaseModel):
     city_name: str
     arrival_date: datetime
+    timing: Optional[TravelTiming] = None
+    transport: Literal["plane", "train", "car", "ground", "ship"] = "plane"
     lat: Optional[float] = None
     lng: Optional[float] = None
 
 class EventMediaRead(BaseModel):
+    favorite: bool = False
     id: int
     url: str
     media_type: str
@@ -50,9 +61,11 @@ class EventMediaRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 class TravelEventRead(BaseModel):
+    journal: Optional[StopJournal] = None
     id: int
     trip_id: int
     start_datetime: datetime
+    timing: Optional[TravelTiming] = None
     from_name: str
     to_name: str
     from_lat: float
@@ -66,6 +79,7 @@ class TravelEventRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 class TripRead(BaseModel):
+    journal: Optional[TripJournal] = None
     id: int
     title: str
     description: Optional[str] = None
@@ -76,6 +90,7 @@ class TripRead(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
 class SimpleTripRequest(BaseModel):
+    journal: Optional[TripJournal] = None
     title: str
     start_city: str
     start_date: datetime
@@ -161,7 +176,7 @@ async def create_simple_trip(req: SimpleTripRequest, session: Session = Depends(
 
     # 2. Database Operations
     # 2.1 Create Trip
-    trip = Trip(title=req.title)
+    trip = Trip(title=req.title, journal=req.journal.model_dump() if req.journal else None)
     session.add(trip)
     session.flush() # Get trip ID
     
@@ -171,18 +186,27 @@ async def create_simple_trip(req: SimpleTripRequest, session: Session = Depends(
     current_lat, current_lng = start_lat, start_lng
     
     for leg, dest_lat, dest_lng in legs_with_coords:
-        # Create Event
+        # Older clients send one departure for the trip. Later stops can
+        # include long stays, so do not infer departures from previous arrivals.
+        timing = leg.timing
+        if timing is None:
+            departure = None
+            if not event_ids and (req.start_date.tzinfo is None) == (leg.arrival_date.tzinfo is None):
+                if req.start_date < leg.arrival_date:
+                    departure = req.start_date
+            timing = TravelTiming(departure_at=departure, arrival_at=leg.arrival_date)
         evt = TravelEvent(
             trip_id=trip.id,
             start_datetime=leg.arrival_date,
+            timing=timing.stored(),
             from_name=current_city,
             to_name=leg.city_name,
             from_lat=current_lat,
             from_lng=current_lng,
             to_lat=dest_lat,
             to_lng=dest_lng,
-            transport="plane",
-            title=f"Flight to {leg.city_name}"
+            transport=leg.transport,
+            title=f"{current_city} → {leg.city_name}"
         )
         session.add(evt)
         session.flush()
@@ -234,6 +258,7 @@ def delete_preparation(prep_id: int, session: Session = Depends(get_session)):
     return {"ok": True}
 
 class TripUpdate(BaseModel):
+    journal: Optional[TripJournal] = None
     title: Optional[str] = None
     description: Optional[str] = None
     note: Optional[str] = None
@@ -271,14 +296,15 @@ def delete_trip(trip_id: int, session: Session = Depends(get_session)):
     return {"ok": True}
 
 @router.post("/{event_id}/media")
-async def upload_media(event_id: int, files: List[UploadFile] = File(...), session: Session = Depends(get_session)):
+async def upload_media(
+    event_id: int, files: List[UploadFile] = File(...),
+    session: Session = Depends(get_session),
+    storage: MediaStorage = Depends(get_media_storage),
+):
     db_event = session.get(TravelEvent, event_id)
     if not db_event:
         raise HTTPException(status_code=404, detail="Event not found")
     
-    s3 = get_s3_client()
-    bucket_name = os.getenv('MINIO_BUCKET', 'voyage-media')
-
     new_media_list = []
     print(f"DEBUG: upload_media started for event {event_id} with {len(files)} files")
     for file in files:
@@ -327,21 +353,15 @@ async def upload_media(event_id: int, files: List[UploadFile] = File(...), sessi
                     session.flush() # Get the new ID
                     target_event_id = new_evt.id
 
-            # 3. Upload to S3
-            with open(tmp_path, 'rb') as f_data:
-                s3.upload_fileobj(f_data, bucket_name, f"events/{target_event_id}/{file.filename}")
-            
-            # URL encode the filename
-            encoded_filename = urllib.parse.quote(file.filename)
-            encoded_file_path = f"events/{target_event_id}/{encoded_filename}"
-            public_url_base = os.getenv('MEDIA_PUBLIC_URL', 'http://localhost:9999')
-            
+            with open(tmp_path, 'rb') as stream:
+                url = storage.save(target_event_id, file.filename, stream)
+
             # Determine media type
             m_type = get_media_type(file.filename)
                 
             media = EventMedia(
                 event_id=target_event_id,
-                url=f"{public_url_base}/{bucket_name}/{encoded_file_path}",
+                url=url,
                 media_type=m_type,
                 captured_at=intelligence.get("captured_at"),
                 lat=intelligence.get("lat"),
@@ -406,6 +426,16 @@ def update_event(event_id: int, event_data: dict, session: Session = Depends(get
     db_event = session.get(TravelEvent, event_id)
     if not db_event:
         raise HTTPException(status_code=404, detail="Event not found")
+    if "journal" in event_data:
+        try:
+            event_data["journal"] = StopJournal.model_validate(event_data["journal"]).model_dump()
+        except ValueError:
+            raise HTTPException(status_code=422, detail="국가와 날씨 기록을 확인하세요.")
+    if "timing" in event_data:
+        try:
+            event_data["timing"] = TravelTiming.model_validate(event_data["timing"] or {}).stored()
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail="출발·도착 시각을 확인하세요.") from exc
     for key, value in event_data.items():
         if key == "start_datetime" and isinstance(value, str):
             try:
@@ -428,36 +458,31 @@ def delete_event(event_id: int, session: Session = Depends(get_session)):
     session.commit()
     return {"ok": True}
 
+@router.patch("/media/{media_id}", response_model=EventMediaRead)
+def favorite_media(media_id: int, change: FavoriteUpdate, session: Session = Depends(get_session)):
+    item = session.get(EventMedia, media_id)
+    if not item:
+        raise HTTPException(status_code=404, detail="Media not found")
+    item.favorite = change.favorite
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+    return item
+
+
 @router.delete("/media/{media_id}")
-def delete_media(media_id: int, session: Session = Depends(get_session)):
+def delete_media(
+    media_id: int, session: Session = Depends(get_session),
+    storage: MediaStorage = Depends(get_media_storage),
+):
     db_media = session.get(EventMedia, media_id)
     if not db_media:
         raise HTTPException(status_code=404, detail="Media not found")
     
-    # Attempt to delete from Minio
     try:
-        s3 = get_s3_client()
-        bucket_name = os.getenv('MINIO_BUCKET', 'voyage-media')
-        
-        # Extract object key from URL
-        # URL format: http://host:port/bucket_name/path/to/file
-        # We need 'path/to/file'
-        
-        # Simple parsing logic assuming standard structure
-        parts = db_media.url.split(f"/{bucket_name}/")
-        if len(parts) > 1:
-            object_key = parts[1]
-            # Decode URL encoded characters (e.g. %20 -> space) if strictly needed, 
-            # but usually S3 keys handling via boto3 might expect the exact key used during upload.
-            # During upload we used: events/{event_id}/{encoded_filename}
-            # So the URL component IS the key as stored in S3 (since we stored encoded path).
-            
-            s3.delete_object(Bucket=bucket_name, Key=object_key)
-            print(f"DEBUG: Deleted S3 object {object_key}")
-    except Exception as e:
-        print(f"ERROR: Failed to delete media from Minio: {e}")
-        # We proceed to delete from DB even if S3 fails, to keep app consistent? 
-        # Or fail? Let's log and proceed to avoid orphaned DB records blocking UI.
+        storage.delete(db_media.url, db_media.event_id)
+    except Exception as exc:
+        raise HTTPException(502, "Storage unavailable. Retry media deletion.") from exc
 
     session.delete(db_media)
     session.commit()
@@ -487,6 +512,7 @@ def export_data(
             trip = session.get(Trip, trip_id)
             trips_data[trip_id] = {
                 "title": trip.title if trip else "Unnamed Trip",
+                "journal": trip.journal if trip else None,
                 "events": []
             }
         
@@ -500,6 +526,8 @@ def export_data(
             "to_lat": event.to_lat,
             "to_lng": event.to_lng,
             "start_datetime": event.start_datetime.isoformat(),
+            "journal": event.journal,
+            "timing": event.timing,
             "transport": event.transport,
             "note": event.note
         }
@@ -511,6 +539,13 @@ def export_data(
         "trips": list(trips_data.values())
     }
 
+def read_journal(schema, data):
+    try:
+        return schema.model_validate(data["journal"]).model_dump() if data.get("journal") is not None else None
+    except ValueError:
+        raise HTTPException(status_code=422, detail="여행 기록 형식을 확인하세요.")
+
+
 @router.post("/import")
 async def import_data(data: dict, session: Session = Depends(get_session)):
     if "trips" not in data:
@@ -521,7 +556,7 @@ async def import_data(data: dict, session: Session = Depends(get_session)):
     
     for trip_index, trip_data in enumerate(data["trips"], start=1):
         # Create Trip
-        new_trip = Trip(title=trip_data.get("trip_title") or trip_data.get("title") or "Imported Trip")
+        new_trip = Trip(journal=read_journal(TripJournal, trip_data), title=trip_data.get("trip_title") or trip_data.get("title") or "Imported Trip")
         session.add(new_trip)
         session.flush() # Get Trip ID
         import_count_trips += 1
@@ -550,10 +585,11 @@ async def import_data(data: dict, session: Session = Depends(get_session)):
 
             try:
                 parsed_datetime = datetime.fromisoformat(start_datetime)
+                timing = import_timing(e_data)
             except ValueError:
                 raise HTTPException(
                     status_code=400,
-                    detail=f"Trip {trip_index}, route {event_index}: date must be ISO format, e.g. 2026-06-06T09:00:00"
+                    detail=f"Trip {trip_index}, route {event_index}: check ISO dates, offsets and departure/arrival order"
                 )
 
             new_event = TravelEvent(
@@ -566,7 +602,9 @@ async def import_data(data: dict, session: Session = Depends(get_session)):
                 to_lat=e_data.get("to_lat"),
                 to_lng=e_data.get("to_lng"),
                 start_datetime=parsed_datetime,
+                timing=timing,
                 transport=e_data.get("transport", "plane"),
+                journal=read_journal(StopJournal, e_data),
                 note=e_data.get("note")
             )
             session.add(new_event)
@@ -594,6 +632,7 @@ def build_basic_export_data(trips_with_events):
         trip_data = {
             "trip_id": trip.id,
             "trip_title": trip.title,
+            "journal": trip.journal,
             "routes": []
         }
 
@@ -606,6 +645,8 @@ def build_basic_export_data(trips_with_events):
                 "to_lat": event.to_lat,
                 "to_lng": event.to_lng,
                 "date": event.start_datetime.isoformat(),
+                "journal": event.journal,
+                "timing": event.timing,
                 "transport": event.transport
             }
             trip_data["routes"].append(route)
@@ -632,6 +673,7 @@ def build_detailed_export_data(trips_with_events, session):
         trip_data = {
             "trip_id": trip.id,
             "trip_title": trip.title,
+            "journal": trip.journal,
             "trip_description": trip.description,
             "trip_note": trip.note,
             "trip_cost": trip.cost,
@@ -651,6 +693,8 @@ def build_detailed_export_data(trips_with_events, session):
                 "to_lat": event.to_lat,
                 "to_lng": event.to_lng,
                 "date": event.start_datetime.isoformat(),
+                "journal": event.journal,
+                "timing": event.timing,
                 "transport": event.transport,
                 "note": event.note
             }
@@ -759,14 +803,14 @@ def export_enhanced(
     """
     Enhanced export with format and detail level options.
 
-    - format: "json" or "excel"
+    - format: "json", "csv" or "excel"
     - detail_level: "basic" (routes only) or "detailed" (full metadata)
     - trip_ids: comma-separated trip IDs to filter (e.g. "1,3,5"). If omitted, exports all.
     - Excludes all media URLs and EXIF data
     """
     # Validate parameters
-    if format not in ["json", "excel"]:
-        raise HTTPException(status_code=400, detail="Invalid format. Use 'json' or 'excel'")
+    if format not in ["json", "excel", "csv"]:
+        raise HTTPException(status_code=400, detail="Invalid format. Use 'json', 'csv' or 'excel'")
 
     if detail_level not in ["basic", "detailed"]:
         raise HTTPException(status_code=400, detail="Invalid detail_level. Use 'basic' or 'detailed'")
@@ -807,6 +851,9 @@ def export_enhanced(
         trips_data = filtered_trips
     else:
         trips_data = session.exec(query.order_by(Trip.created_at.desc())).all()
+
+    if format == "csv":
+        return export_csv(trips_data)
 
     # Build export data structure
     if detail_level == "basic":

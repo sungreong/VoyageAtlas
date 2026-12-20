@@ -1,6 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, ChevronDown, Compass, LocateFixed, Navigation, Pencil, Plus, Star, Trash2, X } from 'lucide-react';
-import apiClient from '../api/client';
 import './ContinentNavigator.css';
 
 const CONTINENT_TARGETS = [
@@ -45,7 +44,7 @@ const getLocationMeta = (favorite) => {
   return parts.length ? parts.join(' / ') : `${formatCoord(favorite.lat)}, ${formatCoord(favorite.lng)}`;
 };
 
-const ContinentNavigator = ({ referenceLng, suggestedFavorite, onSuggestedFavoriteDone, onNavigate }) => {
+const ContinentNavigator = ({ favoritesApi, referenceLng, suggestedFavorite, onSuggestedFavoriteDone, onNavigate }) => {
   const [activeTargetId, setActiveTargetId] = useState('');
   const [collapsed, setCollapsed] = useState(true);
   const [activeTab, setActiveTab] = useState('continents');
@@ -66,7 +65,7 @@ const ContinentNavigator = ({ referenceLng, suggestedFavorite, onSuggestedFavori
     const fetchFavorites = async () => {
       setFavoritesLoading(true);
       try {
-        const { data } = await apiClient.get('/location-favorites/');
+        const data = await favoritesApi.list();
         if (!cancelled) setFavorites(Array.isArray(data) ? data : []);
       } catch {
         if (!cancelled) setFavoriteError('즐겨찾기를 불러오지 못했습니다.');
@@ -152,7 +151,7 @@ const ContinentNavigator = ({ referenceLng, suggestedFavorite, onSuggestedFavori
       };
 
       if (editingFavoriteId) {
-        const { data } = await apiClient.patch(`/location-favorites/${editingFavoriteId}`, payload);
+        const data = await favoritesApi.update(editingFavoriteId, payload);
         setFavorites(prev => prev.map(favorite => favorite.id === editingFavoriteId ? data : favorite));
       } else {
         Object.assign(payload, {
@@ -162,7 +161,7 @@ const ContinentNavigator = ({ referenceLng, suggestedFavorite, onSuggestedFavori
           display_name: pendingSuggestion?.display_name || null,
           source: pendingSuggestion?.source || null
         });
-        const { data } = await apiClient.post('/location-favorites/', payload);
+        const data = await favoritesApi.add(payload);
         setFavorites(prev => [data, ...prev]);
       }
 
@@ -198,7 +197,7 @@ const ContinentNavigator = ({ referenceLng, suggestedFavorite, onSuggestedFavori
 
   const handleRemoveFavorite = async (favoriteId) => {
     try {
-      await apiClient.delete(`/location-favorites/${favoriteId}`);
+      await favoritesApi.remove(favoriteId);
       setFavorites(prev => prev.filter(favorite => favorite.id !== favoriteId));
       if (editingFavoriteId === favoriteId) handleCancelEdit();
     } catch {

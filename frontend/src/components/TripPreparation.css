@@ -362,3 +362,17 @@
         gap: 14px;
     }
 }
+
+.trip-dashboard-overlay .preparation-tab-content { height: auto; }
+.trip-dashboard-overlay .prep-grid-v2 { flex: none; grid-template-rows: none; overflow: visible; grid-template-columns: repeat(auto-fit,minmax(min(100%,320px),1fr)); }
+.trip-dashboard-overlay .prep-module { min-width: 0; }
+.prep-module .module-content:empty { display: none; }
+.prep-module .module-content { flex: auto; overflow: visible; }
+.prep-module .item-name { overflow-wrap: anywhere; }
+.prep-module .add-input-wrapper { padding: 0 0 0 10px; }
+.prep-module .add-input-wrapper input { min-width: 0; font-size: 16px; }
+.prep-module .add-input-wrapper button { flex: 0 0 44px; height: 44px; color: var(--accent-color); background: transparent; border: none; cursor: pointer; }
+.prep-module .add-input-wrapper button:disabled { opacity: .45; }
+
+
+.prep-module .add-input-wrapper input::placeholder { color: #a4bac3; opacity: 1; }

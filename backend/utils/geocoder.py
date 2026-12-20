@@ -1,6 +1,6 @@
 from math import atan2, cos, radians, sin, sqrt
 
-import requests
+from .location_provider import Address, LocationProvider, default_provider
 
 CITY_COORDS = {
     # 한국
@@ -62,7 +62,7 @@ COUNTRY_REPRESENTATIVE_CITIES = {
     "za": {"name": "케이프타운, 남아프리카공화국", "city": "케이프타운", "country": "남아프리카공화국", "lat": -33.9249, "lng": 18.4241},
 }
 
-def geocode_city(city_name: str):
+def geocode_city(city_name: str, *, provider: LocationProvider = default_provider):
     query = city_name.strip()
     # Try dictionary first
     if query in CITY_COORDS:
@@ -73,17 +73,8 @@ def geocode_city(city_name: str):
         if known_city.lower() == query_lower:
             return coords
     
-    # Fallback to OpenStreetMap (Nominatim) - No API key required for low volume
     try:
-        url = "https://nominatim.openstreetmap.org/search"
-        response = requests.get(
-            url,
-            params={"q": query, "format": "json", "limit": 1},
-            headers={'User-Agent': 'VoyageAtlas-PoC'}
-        )
-        data = response.json()
-        if data:
-            return float(data[0]['lat']), float(data[0]['lon'])
+        return provider.search(query) or (None, None)
     except Exception as e:
         print(f"Geocoding error for {query}: {e}")
     
@@ -101,34 +92,6 @@ def calculate_distance_km(lat1: float, lng1: float, lat2: float, lng2: float) ->
     return earth_radius_km * 2 * atan2(sqrt(a), sqrt(1 - a))
 
 
-def get_address_city_name(address: dict) -> str | None:
-    if not address:
-        return None
-
-    return (
-        address.get("city")
-        or address.get("town")
-        or address.get("village")
-        or address.get("municipality")
-        or address.get("county")
-        or address.get("suburb")
-        or address.get("island")
-    )
-
-
-def get_address_region_name(address: dict) -> str | None:
-    if not address:
-        return None
-
-    return (
-        address.get("state")
-        or address.get("province")
-        or address.get("region")
-        or address.get("county")
-        or address.get("state_district")
-    )
-
-
 def build_location_label(city: str | None, region: str | None, country: str | None) -> str | None:
     parts = []
     for part in (city, region, country):
@@ -137,12 +100,12 @@ def build_location_label(city: str | None, region: str | None, country: str | No
     return ", ".join(parts) if parts else None
 
 
-def get_country_representative(address: dict) -> dict | None:
-    country_code = (address.get("country_code") or "").lower()
+def get_country_representative(address: Address) -> dict | None:
+    country_code = (address.country_code or "").lower()
     if country_code in COUNTRY_REPRESENTATIVE_CITIES:
         return COUNTRY_REPRESENTATIVE_CITIES[country_code]
 
-    country = address.get("country")
+    country = address.country
     if not country:
         return None
 
@@ -176,7 +139,9 @@ def get_nearest_known_city(lat: float, lng: float) -> dict:
     return nearest
 
 
-def reverse_geocode_coords(lat: float, lng: float) -> dict:
+def reverse_geocode_coords(
+    lat: float, lng: float, *, provider: LocationProvider = default_provider
+) -> dict:
     if lat is None or lng is None:
         raise ValueError("lat and lng are required")
 
@@ -186,26 +151,8 @@ def reverse_geocode_coords(lat: float, lng: float) -> dict:
         raise ValueError("lat or lng is outside the valid range")
 
     try:
-        response = requests.get(
-            "https://nominatim.openstreetmap.org/reverse",
-            params={
-                "format": "jsonv2",
-                "lat": lat,
-                "lon": lng,
-                "zoom": 10,
-                "addressdetails": 1,
-                "accept-language": "ko,en",
-            },
-            headers={"User-Agent": "VoyageAtlas-PoC"},
-            timeout=6,
-        )
-        response.raise_for_status()
-        data = response.json()
-        address = data.get("address") or {}
-        city = get_address_city_name(address)
-        region = get_address_region_name(address)
-        country = address.get("country")
-
+        address = provider.reverse(lat, lng, language="ko,en", locality=True)
+        city, region, country = address.city, address.region, address.country
         name = build_location_label(city, region, country)
         if name:
             return {
@@ -213,7 +160,7 @@ def reverse_geocode_coords(lat: float, lng: float) -> dict:
                 "city": city,
                 "region": region,
                 "country": country,
-                "display_name": data.get("display_name"),
+                "display_name": address.display_name,
                 "lat": lat,
                 "lng": lng,
                 "source": "reverse",
@@ -223,7 +170,7 @@ def reverse_geocode_coords(lat: float, lng: float) -> dict:
         if representative:
             return {
                 **representative,
-                "display_name": data.get("display_name"),
+                "display_name": address.display_name,
                 "source": "country_representative",
                 "selected_lat": lat,
                 "selected_lng": lng,

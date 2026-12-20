@@ -1,12 +1,10 @@
-import React, { useState, useRef } from 'react';
-import { X, Calendar, MapPin, Camera, Plane, Clock, Plus, ArrowRight, Moon } from 'lucide-react';
-import axios from 'axios';
+import { useState, useRef } from 'react';
+import { X, Calendar, Camera, Plane, Plus, Moon } from 'lucide-react';
 import './TripDetailModal.css';
 import '../App.css';
-import { API_BASE } from '../api/client';
 
-const TripDetailModal = ({ trip, onClose, onRefresh, onViewMedia }) => {
-  const [activeTab, setActiveTab] = useState('journal'); // 'journal'
+const TripDetailModal = ({ media, trip, onClose, onRefresh, onViewMedia }) => {
+  const [notice, setNotice] = useState('');
   const fileInputRef = useRef(null);
   const [uploadingEventId, setUploadingEventId] = useState(null);
 
@@ -84,16 +82,14 @@ const TripDetailModal = ({ trip, onClose, onRefresh, onViewMedia }) => {
     if (!files || files.length === 0 || !uploadingEventId) return;
 
     try {
-      const formData = new FormData();
-      Array.from(files).forEach(f => formData.append('files', f));
-      
-      await axios.post(`${API_BASE}/events/${uploadingEventId}/media`, formData);
+      setNotice('');
+      await media.upload(uploadingEventId, files);
       onRefresh(); 
       e.target.value = '';
       setUploadingEventId(null);
     } catch (err) {
       console.error("Upload failed", err);
-      alert("Upload failed");
+      setNotice('사진을 올리지 못했어요. 다시 시도하세요.');
     }
   };
 
@@ -104,6 +100,7 @@ const TripDetailModal = ({ trip, onClose, onRefresh, onViewMedia }) => {
         <div className="detail-header">
           <div className="detail-title-block">
             <h1>{trip.title}</h1>
+            {notice && <p role="alert">{notice}</p>}
             <div className="detail-meta">
               <span><Calendar size={14}/> {new Date(trip.created_at).toLocaleDateString()}</span>
             </div>
@@ -118,7 +115,7 @@ const TripDetailModal = ({ trip, onClose, onRefresh, onViewMedia }) => {
                 <span>Trip Started from <strong>{trip.events[0]?.from_name}</strong></span>
             </div>
 
-            {timelineItems.map((item, idx) => (
+            {timelineItems.map((item) => (
                 <div key={item.id} className={`journal-item ${item.type}`}>
                     
                     {item.type === 'transit' && (

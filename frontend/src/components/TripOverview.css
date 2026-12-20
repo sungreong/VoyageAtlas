@@ -431,3 +431,18 @@
         grid-template-columns: 1fr;
     }
 }
+
+@media (max-width: 600px) {
+  .trip-dashboard-overlay .overview-stats-row { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .stat-card-compact { min-width: 0; padding: 10px; }
+}
+
+.journal-read, .trip-spend { color:#cce1ea; font:14px/1.6 var(--font-main); margin:16px 0; overflow-wrap:anywhere; }
+.journal-read span { margin-right:10px; color:#87e2d5; }
+.trip-spend { border-top:1px solid #34515d; padding-top:16px; }
+.trip-spend strong { font-size:17px; color:#edf7fb; }
+
+.reflection-box-v2 :is(.journal-read, .trip-labels, .trip-spend) { margin:14px 20px; }
+.reflection-box-v2 .journal-read:empty { display:none; }
+.reflection-box-v2 .empty-reflection {color:#a8bfc9;}
+.reflection-box-v2 input:focus-visible { outline:2px solid #82dbd2; }

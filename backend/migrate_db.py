@@ -10,6 +10,19 @@ def migrate():
     conn = sqlite3.connect(db_path)
     cursor = conn.cursor()
 
+    for table, column, definition in [
+        ("trip", "journal", "JSON"),
+        ("travelevent", "journal", "JSON"),
+        ("eventmedia", "favorite", "BOOLEAN NOT NULL DEFAULT 0"),
+    ]:
+        columns = {row[1] for row in cursor.execute(f"PRAGMA table_info({table})")}
+        if columns and column not in columns:
+            cursor.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+    event_columns = {row[1] for row in cursor.execute("PRAGMA table_info(travelevent)")}
+    if event_columns and "timing" not in event_columns:
+        cursor.execute("ALTER TABLE travelevent ADD COLUMN timing JSON")
+
     columns_to_add = [
         ("captured_at", "DATETIME"),
         ("lat", "FLOAT"),

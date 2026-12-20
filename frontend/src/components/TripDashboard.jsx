@@ -1,13 +1,15 @@
-import React, { useState, useEffect, useMemo, useRef } from 'react';
-import { X, Calendar, MapPin, Plus, Grid, List as ListIcon, Activity } from 'lucide-react';
-import axios from 'axios';
+import { journalDraft, journalData } from '../utils/tripJournal';
+import MediaCarousel from './MediaCarousel';
+import MediaUpload from './MediaUpload';
+import { useState, useEffect, useMemo, useCallback } from 'react';
+import { X, Calendar, ListChecks, Image as Images, Route, BarChart3 } from 'lucide-react';
+import { useModalDialog } from '../hooks/useModalDialog';
 import './TripDashboard.css';
 import '../App.css';
 import TripPreparation from './TripPreparation';
 import TripOverview from './TripOverview';
 import TripGallery from './TripGallery';
 import TripJourney from './TripJourney';
-import { API_BASE } from '../api/client';
 
 // --- Helper: Calculate Trip Stats ---
 const useTripStats = (trip) => {
@@ -18,7 +20,7 @@ const useTripStats = (trip) => {
     const start = new Date(events[0].start_datetime);
     const end = new Date(events[events.length - 1].start_datetime); // Approximate
     const durationMs = end - start;
-    const days = Math.max(1, Math.ceil(durationMs / (1000 * 60 * 60 * 24)));
+    const days = Math.max(1, 1 + Math.round(durationMs / 86400000));
     
     const cities = new Set(events.map(e => e.to_name));
     cities.add(events[0].from_name);
@@ -36,18 +38,18 @@ const useTripStats = (trip) => {
   }, [trip]);
 };
 
-const TripDashboard = ({ trip, onClose, onRefresh, onFocusLocation }) => {
-  const [activeTab, setActiveTab] = useState('prep'); // 'prep' | 'overview' | 'feed' | 'gallery'
-  const [activeFilter, setActiveFilter] = useState('ALL'); // 'ALL' | CityName
-  const [heroImage, setHeroImage] = useState(null);
-  const [showUploadPicker, setShowUploadPicker] = useState(false);
+const TripDashboard = ({ voyage, trip, initialStop, onClose, onRefresh, onFocusLocation }) => {
+  const dialog = useModalDialog();
+  const [preview, setPreview] = useState(null);
+  const [activeTab, setActiveTab] = useState('feed'); // 'prep' | 'overview' | 'feed' | 'gallery'
+  const [activeFilter, setActiveFilter] = useState(initialStop?.to_name || 'ALL'); // 'ALL' | CityName
+
+  const [upload, setUpload] = useState(null);
+  const [uploadNotice, setUploadNotice] = useState('');
   const [dashboardNotice, setDashboardNotice] = useState('');
   const showMediaActions = activeTab === 'feed' || activeTab === 'gallery';
   
   const stats = useTripStats(trip);
-  const fileInputRef = useRef(null);
-  const [uploadingEventId, setUploadingEventId] = useState(null);
-
   // --- Derive Data for Feed & Gallery ---
   const { feedItems, allMedia, cities, stayEvents } = useMemo(() => {
     if (!trip || !trip.events) return { feedItems: [], allMedia: [], cities: [], stayEvents: [] };
@@ -72,13 +74,13 @@ const TripDashboard = ({ trip, onClose, onRefresh, onFocusLocation }) => {
 
       // 2. Add Stay
       const nextE = events[i+1];
-      let stayDuration = 1;
+      let stayDuration = null;
       let endDate = null;
       if (nextE) {
         const start = new Date(e.start_datetime);
         const nextStart = new Date(nextE.start_datetime);
         const diff = Math.max(0, nextStart - start);
-        stayDuration = Math.ceil(diff / (1000 * 60 * 60 * 24));
+        stayDuration = Math.round(diff / 86400000);
         endDate = nextStart;
       }
       
@@ -99,100 +101,83 @@ const TripDashboard = ({ trip, onClose, onRefresh, onFocusLocation }) => {
   }, [trip]);
 
   useEffect(() => {
-    if (allMedia.length > 0 && !heroImage) {
-        setHeroImage(allMedia[0].url);
-    }
-  }, [allMedia, heroImage]);
+    const items = initialStop?.media_list?.filter(m => m.favorite)
+      .map(m => ({ ...m, eventId:initialStop.id, city:initialStop.to_name, date:initialStop.start_datetime }));
+    if (items?.length) setPreview({items, index:0});
+  }, [initialStop]);
 
+  const heroImage = allMedia.find(item => item.media_type !== 'video')?.url;
   useEffect(() => {
-    if (!showMediaActions) {
-        setShowUploadPicker(false);
-    }
-  }, [showMediaActions]);
+    const content = dialog.current?.querySelector('.dashboard-content');
+    if (content) content.scrollTop = 0;
+  }, [activeTab, activeFilter, dialog]);
 
   const filteredFeed = activeFilter === 'ALL' 
     ? feedItems 
-    : feedItems.filter(item => item.city === activeFilter || item.type === 'transit'); 
+    : feedItems.filter(item => item.city === activeFilter);
     
-  const filteredMedia = activeFilter === 'ALL'
+  const filteredMedia = useMemo(() => activeFilter === 'ALL'
     ? allMedia
-    : allMedia.filter(m => m.city === activeFilter);
+    : allMedia.filter(m => m.city === activeFilter), [activeFilter, allMedia]);
 
-  const handleUploadClick = (eventId) => {
-    setUploadingEventId(eventId);
-    setShowUploadPicker(false);
-    setTimeout(() => fileInputRef.current?.click(), 100);
-  };
+  const handleUploadClick = eventId => setUpload({ eventId });
+  const openMedia = useCallback(item => setPreview({ items: filteredMedia, index: filteredMedia.findIndex(m => m.id === item.id) }), [filteredMedia]);
+  const stops = stayEvents.map(stay => stay.data);
+  const filteredStops = stops.filter(leg => activeFilter === 'ALL' || leg.to_name === activeFilter);
 
-  const handleFileSelect = async (e) => {
-    const files = e.target.files;
-    if (!files || files.length === 0 || !uploadingEventId) return;
-    try {
-      const formData = new FormData();
-      Array.from(files).forEach(f => formData.append('files', f));
-      await axios.post(`${API_BASE}/events/${uploadingEventId}/media`, formData);
-      setDashboardNotice('');
-      onRefresh(); 
-      setUploadingEventId(null);
-      e.target.value = '';
-    } catch (err) {
-      console.error("Upload failed", err);
-      setDashboardNotice("Upload failed. Please try again.");
-    }
-  };
-
+  const [savingOverview, setSavingOverview] = useState(false);
   const [isEditing, setIsEditing] = useState(false);
-  const [editValues, setEditValues] = useState({ note: '', cost: '' });
+  const [editValues, setEditValues] = useState(() => journalDraft(trip));
   const [prepItems, setPrepItems] = useState([]); // Preparation items from relational DB
   
   // Sync data on refresh or trip change
   useEffect(() => {
-    if (trip) {
-        setEditValues({
-            note: trip.note || "",
-            cost: trip.cost != null ? trip.cost.toString() : (stats?.totalCost || '0')
-        });
-        fetchPrepItems();
-    }
-  }, [trip, stats?.totalCost]);
+    if (!isEditing) setEditValues(journalDraft(trip));
+  }, [trip, isEditing]);
+
+  useEffect(() => {
+    if (activeTab === 'prep' || activeTab === 'overview') fetchPrepItems();
+  }, [activeTab, trip.id]);
 
   const fetchPrepItems = async () => {
     try {
-        const res = await axios.get(`${API_BASE}/events/trips/${trip.id}/preparations`);
-        setPrepItems(res.data);
+        setPrepItems(await voyage.management.listItems(trip.id));
     } catch (err) {
-        console.error("Failed to fetch prep items", err);
+        setDashboardNotice('준비물을 불러오지 못했어요.');
     }
   };
 
   const handleTogglePrep = async (item) => {
       try {
-          await axios.patch(`${API_BASE}/events/preparations/${item.id}`, {
+          await voyage.management.updateItem(item.id, {
               is_checked: !item.is_checked
           });
           fetchPrepItems(); // Silent refresh
       } catch (err) {
-          console.error("Failed to toggle item", err);
+          setDashboardNotice('준비 상태를 변경하지 못했어요.');
       }
   };
 
   const handleAddPrep = async (itemName, category = 'Packing') => {
       if (!itemName.trim()) return;
       try {
-          await axios.post(`${API_BASE}/events/trips/${trip.id}/preparations`, {
+          await voyage.management.addItem(trip.id, {
               item_name: itemName,
               category: category,
               is_checked: false
           });
-          fetchPrepItems();
-      } catch (err) {
-          console.error("Add failed", err);
+          setDashboardNotice('');
+          await fetchPrepItems();
+          return true;
+      } catch {
+          setDashboardNotice('준비물을 추가하지 못했어요. 다시 시도해 주세요.');
+          return false;
       }
   };
 
   const handleDeletePrep = async (id) => {
       try {
-          await axios.delete(`${API_BASE}/events/preparations/${id}`);
+          await voyage.management.deleteItem(id);
           fetchPrepItems();
       } catch (err) {
           console.error("Delete failed", err);
@@ -201,74 +186,82 @@ const TripDashboard = ({ trip, onClose, onRefresh, onFocusLocation }) => {
 
 
   const handleSaveOverview = async () => {
+      if (savingOverview) return;
+      let journal;
+      try { journal = journalData(editValues); }
+      catch (error) { setDashboardNotice(error.message); return; }
+      if (Number(editValues.cost) < 0 || !Number.isFinite(Number(editValues.cost))) {
+        setDashboardNotice('예산은 0 이상으로 입력하세요.');
+        return;
+      }
+      setSavingOverview(true);
       try {
-          await axios.patch(`${API_BASE}/events/trips/${trip.id}`, {
+          await voyage.management.updateTrip(trip.id, {
+              journal,
               note: editValues.note,
               cost: parseFloat(editValues.cost || 0)
           });
           setDashboardNotice('');
-          setIsEditing(false);
-          onRefresh(); // Trigger App-level re-fetch to update derived 'selectedTrip'
+          await onRefresh();
+          setIsEditing(false); // Trigger App-level re-fetch to update derived 'selectedTrip'
       } catch (err) {
           console.error("Failed to save trip details", err);
-          setDashboardNotice("Could not save changes. Please try again.");
-      }
+          setDashboardNotice("변경사항을 저장하지 못했어요. 다시 시도하세요.");
+      } finally { setSavingOverview(false); }
   };
 
   // --- Render Gallery: Masonry Layout ---
 
 
   return (
-    <div className="trip-dashboard-overlay">
+    <dialog ref={dialog} className="trip-dashboard-overlay" aria-labelledby="dashboard-title"
+      onCancel={e => { e.preventDefault(); if (e.target === e.currentTarget) onClose(); }}>
        <div className="trip-dashboard-container">
-          {/* ... Hero & Tabs (Unchanged) ... */}
+
           <div className="dashboard-hero compact" style={{backgroundImage: heroImage ? `url(${heroImage})` : 'none'}}>
              <div className="hero-overlay-gradient"></div>
-             <button className="close-dashboard-btn" onClick={onClose}><X /></button>
+             <button aria-label={initialStop ? '여행 여권으로 돌아가기' : '여행 기록으로 돌아가기'} className="close-dashboard-btn" onClick={onClose}><X /></button>
              
              <div className="hero-content compact-layout">
-                <h1 className="trip-title small">{trip.title}</h1>
+                <h1 id="dashboard-title" className="trip-title small">{trip.title}</h1>
                 <div className="trip-period small">
-                   <span className="status-badge small">COMPLETED</span>
+                   <span className="status-badge small">{trip.events.length}구간</span>
                    <span className="divider">|</span>
                    <Calendar size={14} /> 
                    <span>
-                      {stats?.startDate.toLocaleDateString(undefined, {year:'numeric', month:'short', day:'numeric'})} 
+                      {stats?.startDate.toLocaleDateString('ko-KR', {year:'numeric', month:'short', day:'numeric'})}
                       {' - '} 
-                      {stats?.endDate.toLocaleDateString(undefined, {year:'numeric', month:'short', day:'numeric'})}
+                      {stats?.endDate.toLocaleDateString('ko-KR', {year:'numeric', month:'short', day:'numeric'})}
                    </span>
                 </div>
              </div>
           </div>
 
           <div className="dashboard-nav-bar glass-panel">
-              <div className="nav-tabs center-tabs" role="tablist" aria-label="Trip dashboard sections">
-                  <button className={`nav-tab ${activeTab === 'prep' ? 'active' : ''}`} role="tab" aria-selected={activeTab === 'prep'} onClick={() => setActiveTab('prep')}>
-                     <Plus size={16}/> PREPARATION
+              <div className="nav-tabs center-tabs" role="group" aria-label="여행 상세">
+                {[
+                  ['feed', '경로', Route, trip.events.length], ['gallery', '사진', Images, allMedia.length],
+                  ['overview', '요약', BarChart3], ['prep', '준비물', ListChecks]
+                ].map(([tab, label, Icon, count]) => (
+                  <button key={tab} className={`nav-tab ${activeTab === tab ? 'active' : ''}`}
+                    aria-pressed={activeTab === tab} onClick={() => setActiveTab(tab)}>
+                    <Icon size={16}/>{label}{count != null && <small>{count}</small>}
                   </button>
-                 <button className={`nav-tab ${activeTab === 'overview' ? 'active' : ''}`} role="tab" aria-selected={activeTab === 'overview'} onClick={() => setActiveTab('overview')}>
-                    <Activity size={16}/> OVERVIEW
-                 </button>
-                 <button className={`nav-tab ${activeTab === 'feed' ? 'active' : ''}`} role="tab" aria-selected={activeTab === 'feed'} onClick={() => setActiveTab('feed')}>
-                    <ListIcon size={16}/> JOURNEY
-                 </button>
-                 <button className={`nav-tab ${activeTab === 'gallery' ? 'active' : ''}`} role="tab" aria-selected={activeTab === 'gallery'} onClick={() => setActiveTab('gallery')}>
-                    <Grid size={16}/> GALLERY
-                 </button>
+                ))}
               </div>
-              {/* Filters ... */}
-              {(activeTab === 'feed' || activeTab === 'gallery') && (
+
+              {showMediaActions && cities.length > 1 && (
                   <div className="nav-filters">
                      <button 
-                        className={`filter-chip ${activeFilter === 'ALL' ? 'active' : ''}`}
+                        aria-pressed={activeFilter === 'ALL'} className={`filter-chip ${activeFilter === 'ALL' ? 'active' : ''}`}
                         onClick={() => { setActiveFilter('ALL'); onFocusLocation(null); }}
                      >
-                        ALL
+                        전체
                      </button>
                      {cities.map(c => (
                         <button 
                            key={c} 
-                           className={`filter-chip ${activeFilter === c ? 'active' : ''}`}
+                           aria-pressed={activeFilter === c} className={`filter-chip ${activeFilter === c ? 'active' : ''}`}
                            onClick={() => { 
                                setActiveFilter(c); 
                                const event = trip.events.find(e => e.to_name === c);
@@ -282,10 +275,13 @@ const TripDashboard = ({ trip, onClose, onRefresh, onFocusLocation }) => {
               )}
           </div>
 
+          {uploadNotice && <div className="upload-notice" role="status">
+            {uploadNotice}<button aria-label="업로드 안내 닫기" onClick={() => setUploadNotice('')}><X size={16}/></button>
+          </div>}
           {dashboardNotice && (
              <div className="dashboard-notice" role="status">
                 <span>{dashboardNotice}</span>
-                <button type="button" onClick={() => setDashboardNotice('')}>DISMISS</button>
+                <button type="button" onClick={() => setDashboardNotice('')}>닫기</button>
              </div>
           )}
 
@@ -309,57 +305,40 @@ const TripDashboard = ({ trip, onClose, onRefresh, onFocusLocation }) => {
                       editValues={editValues}
                       setEditValues={setEditValues}
                       setIsEditing={setIsEditing}
+                      saving={savingOverview}
                       onSave={handleSaveOverview}
                   />
               )}
               {activeTab === 'feed' && (
-                  <TripJourney 
-                      feedItems={filteredFeed} 
+                  <TripJourney key={activeFilter}
+                      onSaveNote={async (id, changes) => {
+                        await voyage.management.updateEvent(id, changes);
+                        await onRefresh();
+                      }}
+                      feedItems={filteredFeed} onPreview={openMedia}
                       onUploadClick={handleUploadClick} 
-                      trip={trip}
                   />
               )}
               {activeTab === 'gallery' && (
-                  <TripGallery 
+                  <TripGallery key={activeFilter}
+                      onAdd={stops.length ? () => handleUploadClick(filteredStops.length === 1 ? filteredStops[0].id : undefined) : undefined}
                       media={filteredMedia} 
                       activeFilter={activeFilter} 
-                      onImageClick={(url) => setHeroImage(url)} 
+                      onImageClick={openMedia}
                   />
               )}
           </div>
           
-          {showMediaActions && (
-             <button className="fab-upload" aria-label="Upload trip media" onClick={() => setShowUploadPicker(!showUploadPicker)}>
-                {showUploadPicker ? <X size={24}/> : <Plus size={24}/>}
-             </button>
-          )}
-          
-          {showMediaActions && showUploadPicker && (
-             <div className="upload-picker-menu glass-panel">
-                <h4>Upload Destination</h4>
-                {/* QUICK UPLOAD OPTION */}
-                <button className="picker-item highlight" onClick={() => handleUploadClick(trip.events[0]?.id)}>
-                    <Plus size={14} color="var(--primary)"/> Quick Upload (General)
-                </button>
-                <div className="picker-divider"></div>
-                {stayEvents.map(stay => (
-                   <button key={stay.id} className="picker-item" onClick={() => handleUploadClick(stay.data.id)}>
-                      <MapPin size={14}/> {stay.city}
-                   </button>
-                ))}
-             </div>
-          )}
-          
-          <input 
-             type="file" 
-             ref={fileInputRef} 
-             style={{display: 'none'}} 
-             multiple 
-             accept="image/*,video/*"
-             onChange={handleFileSelect}
-          />
        </div>
-    </div>
+       {upload && <MediaUpload media={voyage.media} stops={stops} initialId={upload.eventId}
+          onClose={() => setUpload(null)} onUploaded={async (saved,id) => {
+            const moved = saved.find(item => item.event_id != null && String(item.event_id) !== String(id));
+            setUploadNotice(moved ? `위치 정보에 따라 ${moved.city || '다른 경유지'}에 사진을 분류했어요.` : `${saved.length}개를 추가했어요.`);
+            await onRefresh();
+          }}/>}
+       {preview && <MediaCarousel media={voyage.media} stops={stops} mediaList={preview.items}
+          initialIndex={preview.index} onRefresh={onRefresh} onClose={() => setPreview(null)} />}
+    </dialog>
   );
 };
 

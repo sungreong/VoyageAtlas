@@ -1,0 +1,14 @@
+.leg-timing { grid-column: 1 / -1; min-width: 0; width: 100%; }
+.leg-timing summary {
+  display: flex; gap: 7px; align-items: center; min-height: 44px;
+  cursor: pointer; font-size: 14px; color: #a6e7dc;
+}
+.leg-timing summary::after { content: '+'; margin-left: auto; }
+.leg-timing[open] summary::after { content: '−'; }
+.leg-timing > div { display: grid; grid-template-columns: repeat(auto-fit,minmax(130px,1fr)); gap: 8px; }
+.leg-timing label, .leg-timing p { color: #bbd2da; font-size: 13px; }
+.leg-timing input {
+  display: block; margin-top: 5px; width: 100%; min-width: 0; box-sizing: border-box;
+  color-scheme: dark; background: #102530; color: white; border: 1px solid #486771;
+  border-radius: 9px; padding: 6px; min-height: 44px; font-size: 16px;
+}
