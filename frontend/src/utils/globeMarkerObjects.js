@@ -9,15 +9,7 @@ const roundRect = (ctx, x, y, width, height, radius) => {
   ctx.roundRect(x, y, width, height, radius);
 };
 
-const getMarkerAltitude = (item, markerStyle) => {
-  const shape = markerStyle.markerShape || 'pin';
-  if (item.type === 'world-highlight') return 0.024;
-  if (shape === 'landmark') return item.active ? 0.07 : 0.044;
-  if (shape === 'flag') return item.active ? 0.064 : 0.038;
-  if (shape === 'beacon') return item.active ? 0.052 : 0.032;
-  if (shape === 'pin') return item.active ? 0.06 : 0.036;
-  return item.active ? 0.035 : item.focusMode ? 0.016 : 0.022;
-};
+const getMarkerAltitude = item => item.type === 'world-highlight' ? .001 : .002;
 
 const getRenderOrder = (item) => {
   if (item.type === 'world-highlight') return 5;
@@ -287,7 +279,7 @@ const drawMarkerCanvas = (item, theme, markerStyle) => {
   const fontSize = Math.round((worldHighlight ? focusMode ? 12 : 13 : active ? 23 : focusMode ? 17 : 18) * markerStyle.labelScale);
   const args = { text, item, theme, fontSize, markerStyle };
 
-  if (worldHighlight || markerStyle.markerShape === 'label') return drawClassicLabel(args);
+  if (focusMode || worldHighlight || markerStyle.markerShape === 'label') return drawClassicLabel(args);
   if (markerStyle.markerShape === 'flag') return drawFlagMarker(args);
   if (markerStyle.markerShape === 'landmark') return drawLandmarkMarker(args);
   if (markerStyle.markerShape === 'beacon') return drawBeaconMarker(args);
@@ -303,12 +295,48 @@ export const createGlobeMarkerObject = (item, globeRadius, toGlobeVector, theme,
   const material = new THREE.SpriteMaterial({
     map: texture,
     transparent: true,
-    depthTest: true,
+    depthTest: false,
     depthWrite: false
   });
 
   const sprite = new THREE.Sprite(material);
-  sprite.scale.set((width / height) * spriteHeight, spriteHeight, 1);
+  sprite.scale.setScalar(.001);
+  // Use viewport units for close approaches so markers never grow with the globe.
+  material.sizeAttenuation = false;
+  const highlight = item.type === 'world-highlight';
+  const focus = item.focusMode && !highlight;
+  if (item.sideView) sprite.center.set(item.active ? -.2 : 1.2, 2.45);
+  else if (focus) sprite.center.set(.5, item.active ? 1.67 : -.67);
+  else if (!highlight) sprite.center.set(.5, item.active ? .95 : .05);
+  const viewport = new THREE.Vector2();
+  const sightline = new THREE.Vector3();
+  const closest = new THREE.Vector3();
+  const pixels = highlight ? 13 : focus ? 24 : Math.min(66, spriteHeight * 6.8);
+  sprite.onBeforeRender = function (renderer, scene, camera) {
+    // Occlude a whole label at a time, never half a city name at the limb.
+    sightline.subVectors(this.position, camera.position);
+    const t = Math.min(1, Math.max(0, -camera.position.dot(sightline) / sightline.lengthSq()));
+    const occluded = closest.copy(camera.position).addScaledVector(sightline, t).length() < globeRadius;
+    this.material.opacity = occluded ? 0 : 1;
+    const h = renderer.getSize(viewport).y;
+    const size = pixels * (h < 500 ? .83 : 1) * 2 / (h * camera.projectionMatrix.elements[5]);
+    this.scale.set((width / height) * size, size, 1);
+    if (item.sideView && !occluded) {
+      const x = (1 + closest.copy(this.position).project(camera).x) * viewport.x / 2;
+      const labelWidth = (width / height) * pixels * (h < 500 ? .83 : 1);
+      if (x < -labelWidth || x > viewport.x + labelWidth) this.material.opacity = 0;
+      const rail = h > 670 && viewport.x <= 1120 ? 66 : 8;
+      // Keep both labels outside the flight path, even for westbound legs.
+      const desired = x < viewport.x / 2 ? x - labelWidth - 34 : x + 34;
+      const leftRail = h > 670 && viewport.x > 1120 ? 108 : 8;
+      const left = Math.max(leftRail, Math.min(desired, viewport.x - rail - labelWidth));
+      this.center.x = (x - left) / labelWidth;
+    }
+  };
+  const raycast = sprite.raycast;
+  sprite.raycast = function (...args) {
+    if (this.material.opacity) raycast.apply(this, args);
+  };
   sprite.position.copy(toGlobeVector(item.lat, item.lng, getMarkerAltitude(item, markerStyle), globeRadius));
   sprite.renderOrder = getRenderOrder(item);
   sprite.userData = item;
@@ -317,12 +345,14 @@ export const createGlobeMarkerObject = (item, globeRadius, toGlobeVector, theme,
 };
 
 export const updateGlobeMarkerObject = (obj, item, globeRadius, toGlobeVector, theme, markerStyle) => {
-  if (obj.userData?.visualKey !== item.visualKey || obj.userData?.label !== item.label) {
+  if (obj.userData?.visualKey !== item.visualKey || obj.userData?.label !== item.label || obj.userData?.active !== item.active || obj.userData?.focusMode !== item.focusMode) {
     const fresh = createGlobeMarkerObject(item, globeRadius, toGlobeVector, theme, markerStyle);
     obj.material?.map?.dispose();
     obj.material?.dispose();
     obj.material = fresh.material;
     obj.scale.copy(fresh.scale);
+    obj.center.copy(fresh.center);
+    obj.onBeforeRender = fresh.onBeforeRender;
     obj.renderOrder = fresh.renderOrder;
   }
 

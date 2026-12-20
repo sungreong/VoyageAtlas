@@ -448,3 +448,24 @@
     transform: none;
   }
 }
+
+.sun-settings {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 6px 12px;
+  align-items: center;
+  padding: 8px 10px 12px;
+  border-bottom: 1px solid var(--glass-border);
+}
+.sun-settings label { display: flex; align-items: center; gap: 6px; font: 600 14px var(--font-main); }
+.sun-settings svg { color: #ffcb80; }
+.sun-settings select {
+  min-width: 0; min-height: 44px; padding: 0 8px;
+  border-radius: 9px; border: 1px solid #4b717a;
+  background: #102730; color: white; font: 14px var(--font-main);
+}
+.sun-settings small {
+  grid-column: 1 / -1; color: #bcd3d7; font: 13px/1.5 var(--font-main);
+  letter-spacing: 0; word-break: keep-all; white-space: normal;
+}

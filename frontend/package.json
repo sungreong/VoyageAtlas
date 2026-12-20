@@ -7,17 +7,20 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
+    "test": "node --test tests",
     "lint": "eslint . --ext js,jsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview"
   },
   "dependencies": {
+    "@rapideditor/country-coder": "^6.0.0",
+    "axios": "^1.6.2",
+    "lucide-react": "^0.300.0",
+    "photo-sphere-viewer": "^4.6.4",
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-globe.gl": "^2.31.1",
-    "three": "0.171.0",
-    "lucide-react": "^0.300.0",
-    "photo-sphere-viewer": "^4.6.4",
-    "axios": "^1.6.2"
+    "three": "0.184.0",
+    "three-globe": "2.45.2"
   },
   "devDependencies": {
     "@types/react": "^18.2.43",

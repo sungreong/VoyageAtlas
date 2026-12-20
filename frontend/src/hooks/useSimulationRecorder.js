@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 
-const SEGMENT_DURATION_MS = 5000;
+import { SEGMENT_DURATION_MS } from '../utils';
 const RECORDING_SETTLE_MS = 180;
 const FRAME_RATE = 60;
 

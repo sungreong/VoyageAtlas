@@ -1,4 +1,3 @@
-import React from 'react';
 import { Crosshair, Flag, Landmark, Map, MapPin, Moon, Palette, RadioTower, Route, Settings2, Sun } from 'lucide-react';
 import {
   GLOBE_THEME_PRESETS,

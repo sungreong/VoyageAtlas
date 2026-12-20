@@ -1,0 +1,58 @@
+.globe-views {
+  position: absolute; z-index: 8; right: var(--edge);
+  top: 49%; transform: translateY(-50%);
+  display: flex; flex-direction: column; align-items: center;
+  padding: 3px; border-radius: 15px;
+  color: #f2faf9; background: #071921e8; border: 1px solid #92c6d140;
+  box-shadow: 0 6px 22px #0003;
+}
+.globe-views button {
+  position: relative; display: grid; place-items: center;
+  border-radius: 10px; width: 44px; height: 44px;
+  border: none; color: inherit; background: none; cursor: pointer;
+}
+.globe-views button:is(:hover,:focus-visible) { color: #86ead3; background: #1d383e; }
+.globe-views button[data-view="near"] { color: #88ebd5; }
+.globe-views button[data-view="out"]::after {
+  content: ''; width: 24px; height: 1px; background: #adc9cd45;
+  position: absolute; bottom: 0;
+}
+.globe-views span {
+  position: absolute; right: calc(100% + 9px); padding: 7px 10px;
+  pointer-events: none; background: #0a202afa; color: white;
+  font: 600 13px var(--font-main); white-space: nowrap; border-radius: 8px; opacity: 0;
+}
+.globe-views button:focus-visible span { opacity: 1; }
+@media (hover: hover) { .globe-views button:hover span { opacity: 1; } }
+@media (min-width:1121px) {
+  .globe-views { left: var(--edge); right: auto; }
+  .globe-views span { right: auto; left: calc(100% + 9px); }
+}
+@media (max-width:720px) { .globe-views { right: 8px; top: 46%; } }
+.globe-views button[data-view="side"] { align-content: center; gap: 1px; color: #ffdd9e; }
+.globe-views b { font: 650 11px/1.15 var(--font-main); }
+.globe-views button[aria-pressed="true"] { background: #82e9d1; color: #071f28; }
+
+@media (max-height:670px) {
+  .globe-views {
+    flex-direction: row; top: 116px; bottom: auto; transform: none;
+    left: auto; right: 12px;
+  }
+  .globe-views span { left: auto; right: 0; top: 50px; }
+  .globe-views button[data-view="out"]::after { display: none; }
+}
+@media (max-height:670px) and (max-width:720px) {
+  .globe-views { top: 165px; right: 50%; transform: translateX(50%); }
+}
+@media (max-height:540px) and (orientation:landscape) {
+  .globe-views { top: auto; bottom: 100px; right: 12px; transform: none; }
+  .globe-views span { top: auto; bottom: 50px; }
+}
+.first-visit .globe-views { left: auto; right: var(--edge); }
+.first-visit .globe-views span { right: calc(100% + 9px); left: auto; }
+@media (max-width: 899px) {
+  .first-visit .globe-views {
+    top: 118px; bottom: auto; transform: none;
+    flex-direction: row;
+  }
+}

@@ -1,0 +1,278 @@
+.atlas-view {
+  --primary: #86ead3;
+  --secondary: #ffcb80;
+  --text-muted: #b0c2ca;
+  --bg-deep: #091820;
+  --glass-border: #a2d7e030;
+  --font-main: Inter, "Pretendard", "Malgun Gothic", system-ui, sans-serif;
+  --font-hud: var(--font-main);
+  --font-accent: var(--font-main);
+  --neon-glow: 0 10px 32px #0003;
+  --edge: clamp(22px, 3vw, 58px);
+  font-family: var(--font-main);
+}
+.atlas-view :is(button, select, input):focus-visible { outline: 2px solid #ffd497; outline-offset: -2px; }
+.atlas-home {
+  position: absolute;
+  inset: 0;
+  color: #f4faf9;
+  pointer-events: none;
+  background: linear-gradient(#030c14aa, transparent 22%, transparent 70%, #02091088);
+  z-index: 4;
+}
+.first-visit .atlas-home {
+  background: linear-gradient(90deg, #05121df5, #06131ebd 26%, transparent 56%);
+}
+.atlas-brand, .atlas-mileage, .atlas-kicker {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.atlas-brand {
+  position: absolute;
+  left: var(--edge);
+  top: 24px;
+  font: 500 24px/1.1 var(--font-main);
+  letter-spacing: -1.1px;
+}
+.atlas-brand svg, .atlas-brand strong { color: var(--primary); }
+.atlas-brand strong { font-weight: 700; }
+.atlas-mileage {
+  position: absolute;
+  top: 76px;
+  left: calc(var(--edge) + 5px);
+  font-size: 14px;
+  font-weight: 500;
+  color: #c4d7de;
+  font-variant-numeric: tabular-nums;
+}
+.atlas-mileage i { width: 4px; height: 4px; border-radius: 50%; background: #ffcb80; }
+.atlas-intro, .atlas-loading {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-46%);
+  left: 8%;
+  pointer-events: auto;
+  text-align: left;
+  word-break: keep-all;
+}
+.atlas-kicker { font-size: 15px; color: var(--primary); font-weight: 600; letter-spacing: .03em; }
+.atlas-intro h1 {
+  margin: 20px 0;
+  font-size: clamp(44px, 4.7vw, 80px);
+  font-weight: 700;
+  line-height: 1.16;
+  letter-spacing: -.066em;
+  color: #f5f8f6;
+}
+.atlas-intro p { margin: 0 0 30px; font-size: clamp(16px, 1.26vw, 20px); line-height: 1.7; color: #c4d7de; }
+.atlas-intro button { min-height: 46px; border-radius: 12px; font-weight: 650; }
+.atlas-start { padding: 0 22px; background: var(--primary); color: #08242a; gap: 28px; height: 54px; }
+.atlas-import { gap: 8px; font-size: 14px; color: #c6d9dc; margin-top: 6px; }
+.atlas-view .right-rail-stack {
+  top: 22px;
+  right: var(--edge);
+  width: min(362px, calc(100vw - 28px));
+  bottom: auto;
+  padding: 0;
+  scrollbar-gutter: auto;
+  max-height: calc(100dvh - 150px);
+  scrollbar-width: thin;
+}
+.atlas-view .right-rail-stack:not(.tools-visible) :is(.continent-navigator, .simulation-export-panel),
+.atlas-view .right-rail-stack:not(.simulation-compact) .route-status-card { display: none; }
+.atlas-view .right-rail-stack .hud-overlay.top-right {
+  padding: 5px;
+  border-radius: 16px;
+  background: #0a1b24ef;
+  border: 1px solid var(--glass-border);
+  grid-template-columns: 1.1fr 1.1fr .8fr;
+  gap: 4px;
+  font-family: var(--font-main);
+}
+.atlas-view .right-rail-stack .top-right :is(.add-toggle-btn,.log-btn,.utility-drawer-toggle) {
+  border: 0;
+  background: transparent;
+  border-radius: 11px;
+  color: #e3f0f1;
+  box-shadow: none;
+  gap: 6px;
+}
+.atlas-view .right-rail-stack .top-right .add-toggle-btn { color: #072629; background: var(--primary); }
+.atlas-view.first-visit .top-right .add-toggle-btn { color: var(--primary); background: #15373a; }
+.atlas-view .right-rail-stack .top-right :is(.add-toggle-btn,.log-btn,.utility-drawer-toggle) > span {
+  font: 650 14px/1.2 var(--font-main);
+}
+.atlas-view .right-rail-stack .top-right button svg { width: 17px; height: 17px; }
+.atlas-view .right-rail-stack .utility-drawer-toggle.active { background: #1c3b45; }
+.atlas-view .right-rail-stack.tools-visible { background: #07141def; border-radius: 16px; z-index: 150; }
+.atlas-view .globe-inspector-collapsed.glass-panel {
+  top: 110px;
+  bottom: auto;
+  left: var(--edge);
+  border-radius: 12px;
+  background: #0a1b24ef;
+  color: #e4f3f1;
+  min-height: 44px;
+  font: 600 14px var(--font-main);
+  letter-spacing: 0;
+}
+.atlas-view .globe-inspector { background: #0a1a23f7; z-index: 151; }
+.atlas-view .controls-container {
+  width: min(920px, calc(100vw - 48px));
+  max-width: none;
+  min-width: 0;
+  bottom: max(20px, env(safe-area-inset-bottom));
+  border-radius: 20px;
+  background: #081922f2;
+  border: 1px solid #a2d7e039;
+  box-shadow: 0 16px 56px #0006;
+  padding: 14px 20px;
+  grid-template-columns: minmax(0, 1fr) auto auto auto auto;
+  gap: 8px 16px;
+  box-sizing: border-box;
+}
+.atlas-view .journey-beat strong { color: #f5faf8; font-size: 17px; }
+.atlas-view .journey-beat small { font-size: 13px; color: #b3c8cc; }
+.atlas-view .controls-container :is(button, select, label, span) {
+  font-family: var(--font-main);
+  letter-spacing: 0;
+}
+.atlas-view .controls-container :is(button, select) { min-height: 44px; }
+.atlas-view .controls-container .playback-controls button { width: 44px; min-width: 44px; }
+.atlas-view .controls-container .play-btn { color: #092427; background: var(--primary); box-shadow: none; }
+.atlas-view .controls-container .camera-toggle { background: #143036; color: #b7f1e7; box-shadow: none; border: 1px solid #305254; border-radius: 10px; animation: none; }
+.atlas-view .controls-container :is(.speed-toggle, .vehicle-toggle) { gap: 5px; }
+.atlas-view .controls-container :is(.speed-toggle, .vehicle-toggle) label { font-size: 12px; color: #b1c9ce; }
+.atlas-view .controls-container select { font-size: 14px; background: #102730; box-shadow: none; border-radius: 9px; color: white; }
+.atlas-view .scrubber-container input { accent-color: var(--primary); }
+@media (max-width: 980px) {
+  .atlas-view .controls-container { grid-template-columns: minmax(0,1fr) auto auto auto; grid-template-areas: "beat playback playback playback" "scrubber scrubber scrubber scrubber" "speed vehicle vehicle camera"; }
+  .atlas-view .controls-container :is(.speed-toggle, .vehicle-toggle) label { position: absolute; width: 1px; height: 1px; overflow: hidden; }
+  .atlas-view .controls-container .journey-beat, .atlas-view .controls-container .scrubber-container { display: flex; }
+  .atlas-view .controls-container .journey-beat { flex-direction: column; align-items: flex-start; min-width: 0; }
+}
+@media (max-width: 899px) {
+  .first-visit .atlas-home { background: linear-gradient(#03101999, transparent 26%, transparent 43%, #030f19d9 66%, #030e17 95%); }
+  .atlas-intro { top: auto; bottom: max(12px, env(safe-area-inset-bottom)); transform: none; left: 0; width: 100%; text-align: center; }
+  .atlas-kicker { display: none; }
+  .atlas-intro h1 { margin: 0 0 10px; font-size: clamp(24px, 6.7vw, 38px); }
+  .atlas-intro h1 br { display: none; }
+  .atlas-intro p { margin: 0 0 16px; font-size: 15px; line-height: 1.55; }
+  .atlas-intro button { margin-inline: auto; }
+  .atlas-intro .atlas-start { width: min(82%, 350px); height: 48px; }
+}
+@media (max-width: 720px) {
+  .atlas-view { --edge: 14px; }
+  .atlas-brand { top: 12px; font-size: 20px; gap: 6px; }
+  .atlas-brand svg { width: 32px; height: 32px; }
+  .atlas-mileage { top: 22px; right: 15px; left: auto; gap: 6px; font-size: 12px; }
+  .atlas-view .right-rail-stack { top: 54px; width: calc(100vw - 28px); max-height: calc(100dvh - 70px); }
+  .atlas-view .right-rail-stack .hud-overlay.top-right { padding: 3px; }
+  .atlas-view .right-rail-stack .top-right :is(.add-toggle-btn,.log-btn,.utility-drawer-toggle) > span { font-size: 13px; }
+  .atlas-view .globe-inspector-collapsed.glass-panel { top: 116px; left: 14px; }
+  .atlas-view .controls-container {
+    width: calc(100vw - 20px);
+    padding: 10px;
+    bottom: max(10px, env(safe-area-inset-bottom));
+    grid-template-columns: repeat(6,minmax(0,1fr));
+    grid-template-areas: "beat beat beat playback playback playback" "scrubber scrubber scrubber scrubber scrubber scrubber" "speed speed vehicle vehicle camera camera";
+    gap: 5px;
+  }
+  .atlas-view .controls-container .playback-controls { gap: 0; justify-self: end; }
+  .atlas-view .journey-beat strong { font-size: 15px; max-width: 100%; }
+  .atlas-view .journey-beat small { display: none; }
+  .atlas-view .controls-container :is(.speed-toggle,.vehicle-toggle) { display: flex; width: 100%; padding: 0; }
+  .atlas-view .controls-container :is(select,.camera-toggle) { width: 100%; min-width: 0; font-size: 13px; padding: 0 6px; gap: 4px; }
+  .atlas-view .controls-container .camera-toggle span { font-size: 12px; display: inline; }
+}
+@media (max-height: 560px) {
+  .atlas-intro p,.atlas-kicker { display: none; }
+  .atlas-intro h1 { font-size: 23px; }
+  .atlas-view .right-rail-stack { max-height: 70dvh; }
+}
+@media (hover: hover) {
+  .atlas-intro button:hover, .atlas-view .right-rail-stack .top-right button:hover { filter: brightness(1.15); }
+  .atlas-view .controls-container button:not(:disabled):hover { color: #ffce89; }
+}
+
+.atlas-view .right-rail-stack .hud-overlay.top-right,
+.atlas-view .controls-container, .atlas-view .controls-container > * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+@media (max-width: 360px) {
+  .atlas-view .controls-container .camera-toggle svg { display: none; }
+}
+
+.atlas-view .travel-clock {
+  position: absolute; z-index: 6; pointer-events: none;
+  top: 24px; left: 50%; transform: translateX(-50%);
+  padding: 9px 16px; border: 1px solid #92baae55; border-radius: 24px;
+  color: #fff1c8; background: #06151de8; font: 650 15px var(--font-main);
+  font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+@media (max-width: 1040px) {
+  .atlas-view .travel-clock { top: auto; bottom: calc(176px + env(safe-area-inset-bottom)); }
+}
+@media (max-height: 520px) {
+  .atlas-view .travel-clock { bottom: auto; top: 45%; }
+}
+
+
+.atlas-view .controls-container .play-btn svg { color: #092427; }
+.atlas-view .controls-container .playback-controls { align-items: center; }
+.atlas-view .controls-container select { border: 1px solid #44646c; padding-inline: 8px; }
+.atlas-view .controls-container :is(.vehicle-toggle,.speed-toggle) { align-items: center; }
+.atlas-view .controls-container .journey-beat strong { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 721px) and (max-width: 1040px) {
+  .atlas-view .travel-clock { bottom: 198px; }
+}
+@media (orientation: landscape) and (max-height: 540px) {
+  .atlas-view .atlas-mileage, .atlas-view .globe-inspector-collapsed,
+  .atlas-view .controls-container .journey-beat small { display: none; }
+  .atlas-view .atlas-brand { top: 12px; left: 16px; font-size: 18px; }
+  .atlas-view .right-rail-stack { top: 8px; right: 10px; width: min(346px, 57vw); max-height: calc(100dvh - 16px); }
+  .atlas-view .controls-container {
+    bottom: max(6px, env(safe-area-inset-bottom));
+    width: calc(100vw - 20px); padding: 6px 12px; gap: 3px 8px;
+    grid-template-columns: minmax(0,1fr) 132px 72px 96px 102px;
+    grid-template-areas: "beat playback speed vehicle camera" "scrubber scrubber scrubber scrubber scrubber";
+    border-radius: 14px;
+  }
+  .atlas-view .controls-container .playback-controls { gap: 0; }
+  .atlas-view .controls-container :is(.camera-toggle,select) { min-width: 0; width: 100%; padding: 0 5px; font-size: 13px; }
+  .atlas-view .controls-container .scrubber-container { min-height: 22px; height: 22px; padding: 0; }
+  .atlas-view .travel-clock { top: 68px; bottom: auto; left: 18px; transform: none; font-size: 13px; padding: 6px 10px; }
+}
+@media (orientation: landscape) and (max-height: 540px) and (max-width: 580px) {
+  .atlas-view .controls-container { grid-template-columns: 132px minmax(0,1fr) minmax(0,1.3fr) minmax(0,1.4fr);
+    grid-template-areas: "playback speed vehicle camera" "scrubber scrubber scrubber scrubber"; }
+  .atlas-view .controls-container .journey-beat { display: none; }
+}
+
+
+
+.atlas-view .controls-container { left: 50%; transform: translateX(-50%); right: auto; }
+.atlas-view .travel-clock { display: flex; align-items: center; gap: 9px; max-width: calc(100vw - 20px); box-sizing: border-box; }
+.atlas-view .travel-clock span:last-child { color: #caf5e8; font-size: 13px; }
+.atlas-view .travel-clock span + span { border-left: 1px solid #62818b; padding-left: 10px; }
+.atlas-view .controls-container .scrubber-container input { box-sizing: border-box; margin: 0; width: 100%; }
+.atlas-view .controls-container .playback-controls .play-btn svg { stroke: #092427; }
+@media (min-width:981px) and (min-height: 541px) {
+  .atlas-view .controls-container {
+    grid-template-areas: "beat playback speed vehicle camera" "scrubber scrubber scrubber scrubber scrubber";
+    grid-template-columns: minmax(0,1fr) auto auto auto auto;
+  }
+  .atlas-view .controls-container :is(.vehicle-toggle,.speed-toggle) { gap: 10px; }
+}
+@media (min-width: 981px) and (max-width: 1120px) {
+  .atlas-view .travel-clock { top: auto; bottom: 160px; }
+}
+@media (max-height: 540px) and (orientation: landscape) {
+  .atlas-view .travel-clock { top: 66px; bottom: auto; left: 16px; transform: none; }
+  .atlas-view .globe-inspector-collapsed.glass-panel { display: none; }
+}
+@media (max-width: 380px) {
+  .atlas-view .controls-container select { padding-inline: 3px; }
+}

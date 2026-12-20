@@ -1,17 +1,24 @@
-const IMG_BASE = '//unpkg.com/three-globe/example/img';
+import nightMap from '@globe-maps/earth-night.jpg';
+import darkMap from '@globe-maps/earth-dark.jpg';
+import reliefMap from '@globe-maps/earth-topology.png';
+import skyMap from '@globe-maps/night-sky.png';
+import dayMap from '@globe-maps/earth-day.jpg';
+import blueMap from '@globe-maps/earth-blue-marble.jpg';
+import waterMap from '@globe-maps/earth-water.png';
+
+
+export const NIGHT_MAP_URL = nightMap;
 
 export const GLOBE_THEME_PRESETS = [
   {
     id: 'midnight',
     label: 'Midnight',
     caption: 'High contrast night routes',
-    globeImageUrl: `${IMG_BASE}/earth-dark.jpg`,
-    bumpImageUrl: `${IMG_BASE}/earth-topology.png`,
-    backgroundImageUrl: `${IMG_BASE}/night-sky.png`,
+    globeImageUrl: darkMap,
+    bumpImageUrl: reliefMap,
+    backgroundImageUrl: skyMap,
     atmosphereColor: '#6be7ff',
     atmosphereAltitude: 0.16,
-    sunIntensity: 1.65,
-    ambientIntensity: 0.24,
     labelFill: 'rgba(6, 18, 24, 0.68)',
     activeLabelFill: 'rgba(83, 57, 22, 0.84)',
     labelStroke: 'rgba(158, 207, 198, 0.42)',
@@ -31,13 +38,11 @@ export const GLOBE_THEME_PRESETS = [
     id: 'daybreak',
     label: 'Daybreak',
     caption: 'Bright earth, softer overlays',
-    globeImageUrl: `${IMG_BASE}/earth-day.jpg`,
-    bumpImageUrl: `${IMG_BASE}/earth-topology.png`,
+    globeImageUrl: dayMap,
+    bumpImageUrl: reliefMap,
     backgroundImageUrl: null,
     atmosphereColor: '#8ec7ff',
     atmosphereAltitude: 0.11,
-    sunIntensity: 2.35,
-    ambientIntensity: 0.72,
     labelFill: 'rgba(17, 37, 45, 0.7)',
     activeLabelFill: 'rgba(88, 48, 21, 0.82)',
     labelStroke: 'rgba(55, 112, 128, 0.48)',
@@ -57,13 +62,11 @@ export const GLOBE_THEME_PRESETS = [
     id: 'atlas',
     label: 'Blue Atlas',
     caption: 'Classic satellite blue',
-    globeImageUrl: `${IMG_BASE}/earth-blue-marble.jpg`,
-    bumpImageUrl: `${IMG_BASE}/earth-topology.png`,
-    backgroundImageUrl: `${IMG_BASE}/night-sky.png`,
+    globeImageUrl: blueMap,
+    bumpImageUrl: reliefMap,
+    backgroundImageUrl: skyMap,
     atmosphereColor: '#00f2ff',
     atmosphereAltitude: 0.14,
-    sunIntensity: 2,
-    ambientIntensity: 0.28,
     labelFill: 'rgba(5, 22, 36, 0.66)',
     activeLabelFill: 'rgba(70, 46, 20, 0.84)',
     labelStroke: 'rgba(126, 214, 226, 0.44)',
@@ -83,13 +86,11 @@ export const GLOBE_THEME_PRESETS = [
     id: 'harbor',
     label: 'Harbor',
     caption: 'Water-forward travel map',
-    globeImageUrl: `${IMG_BASE}/earth-water.png`,
-    bumpImageUrl: `${IMG_BASE}/earth-topology.png`,
-    backgroundImageUrl: `${IMG_BASE}/night-sky.png`,
+    globeImageUrl: waterMap,
+    bumpImageUrl: reliefMap,
+    backgroundImageUrl: skyMap,
     atmosphereColor: '#7adbc8',
     atmosphereAltitude: 0.13,
-    sunIntensity: 1.9,
-    ambientIntensity: 0.36,
     labelFill: 'rgba(8, 30, 34, 0.7)',
     activeLabelFill: 'rgba(53, 65, 27, 0.84)',
     labelStroke: 'rgba(122, 219, 200, 0.44)',
@@ -207,11 +208,12 @@ export const MARKER_STYLE_PROFILES = [
 
 export const DEFAULT_GLOBE_VISUAL = {
   themeId: 'atlas',
+  solarMode: 'auto',
   routeStyleId: 'legible',
   markerStyleId: 'pinpoint',
   showWorldHighlights: true,
   worldHighlightMode: 'global',
-  worldHighlightLimit: 999,
+  worldHighlightLimit: 16,
   worldHighlightCountryLimit: 5
 };
 

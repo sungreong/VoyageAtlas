@@ -163,29 +163,33 @@ export function calculateBankAngle(currentHeading, previousHeading, speedMultipl
  */
 export function calculatePitch(progress, phase) {
   switch (phase) {
-    case FlightPhase.TAKEOFF:
+    case FlightPhase.TAKEOFF: {
       // Steep nose-up during takeoff, gradually reducing
       const takeoffT = progress / 0.1;
       return lerp(18, 12, takeoffT);
+    }
 
-    case FlightPhase.CLIMB:
+    case FlightPhase.CLIMB: {
       // Moderate nose-up during climb
       const climbT = (progress - 0.1) / 0.1;
       return lerp(12, 3, climbT);
+    }
 
     case FlightPhase.CRUISE:
       // Level flight with slight positive pitch
       return 2;
 
-    case FlightPhase.DESCENT:
+    case FlightPhase.DESCENT: {
       // Slight nose-down during descent
       const descentT = (progress - 0.8) / 0.15;
       return lerp(2, -4, descentT);
+    }
 
-    case FlightPhase.APPROACH:
+    case FlightPhase.APPROACH: {
       // Pronounced nose-down during final approach
       const approachT = (progress - 0.95) / 0.05;
       return lerp(-4, -8, approachT);
+    }
 
     default:
       return 0;

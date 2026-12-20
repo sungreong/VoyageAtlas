@@ -1,4 +1,10 @@
-import React, { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { arrivalLabel, legMotion, legPosition, smoothRange } from '../utils/legMotion';
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react';
+import { horizonTrack, frameRoute, sideView, routeHeight, routeSampler, starshipReadout } from '../utils/routeMotion';
+import { starshipThrust } from '../utils/starshipEngines';
+import StarshipTelemetry from './StarshipTelemetry';
+import { SEGMENT_DURATION_MS } from '../utils';
+import { TRANSPORTS, normalizeTransport } from '../config/transports';
 import Globe from 'react-globe.gl';
 import * as THREE from 'three';
 import './TravelGlobe.css';
@@ -8,7 +14,8 @@ import {
   getMarkerStyle,
   getRouteStyle
 } from '../config/globeThemes';
-import { createVehicleObject, updateVehicleObject } from '../utils/globeVehicleObjects';
+import { useFlightSky } from '../hooks/useFlightSky';
+import { createVehicleObject } from '../utils/globeVehicleObjects';
 import { createGlobeMarkerObject, updateGlobeMarkerObject } from '../utils/globeMarkerObjects';
 import { buildVisitedDestinationIndex, getWorldHighlightMarkers } from '../utils/worldHighlightLayer';
 import { buildVisitedCityClusters } from '../utils/globeCityClusters';
@@ -21,50 +28,18 @@ import {
   positionScreenHudSprite
 } from '../utils/simulationCanvasHud';
 import {
-  calculateFlightPhase,
-  calculateAltitude,
-  calculateBankAngle,
-  calculatePitch,
-  calculateSpeed,
   getGreatCircleDistance,
   calculateCameraAltitude
 } from '../utils/flightPhysics';
-import { calculateSunPosition, formatRouteDate } from '../utils/globeDateTime';
+import { useGlobeDaylight } from '../hooks/useGlobeDaylight';
+import { formatRouteDate } from '../utils/globeDateTime';
 
 const OVERVIEW_LABEL_LIMIT = 48;
 const SIMULATION_FRAME_INTERVAL_MS = 1000 / 30;
-const SUN_UPDATE_INTERVAL_MS = 250;
-const AERIAL_LANDING_APPROACH_KM = 180;
-const DEG_TO_RAD = Math.PI / 180;
-const RAD_TO_DEG = 180 / Math.PI;
 
-const TRANSPORT_LABELS = {
-  plane: 'Flight',
-  starship: 'Starship',
-  ship: 'Voyage',
-  train: 'Rail',
-  ground: 'Drive',
-  ufo: 'UFO',
-  hero: 'Hero',
-  comet: 'Comet'
-};
-
-const normalizeTransport = (event, fallbackMode = 'plane') => {
-  const selectedMode = String(fallbackMode || 'plane').toLowerCase();
-  const raw = selectedMode !== 'plane' ? selectedMode : String(event?.transport || selectedMode).toLowerCase();
-
-  if (['plane', 'flight', 'air', 'airplane'].includes(raw)) return 'plane';
-  if (['starship', 'rocket', 'spacecraft', 'spaceship'].includes(raw)) return 'starship';
-  if (['ship', 'boat', 'ferry', 'cruise'].includes(raw)) return 'ship';
-  if (['train', 'rail'].includes(raw)) return 'train';
-  if (['car', 'bus', 'drive', 'road'].includes(raw)) return 'ground';
-  return raw === 'ufo' || raw === 'hero' || raw === 'comet' ? raw : 'plane';
-};
-
-const getTransportToneKey = (transport) => (transport === 'train' || transport === 'ground' ? 'ground' : transport);
 
 const getRouteColors = (theme, transport, active, ghostOpacity, secondaryScale = 0.58) => {
-  const tone = theme.routes?.[getTransportToneKey(transport)] || theme.routes?.plane;
+  const tone = theme.routes?.[TRANSPORTS[transport].tone] || theme.routes?.plane;
   if (!tone) return active ? ['#9ecfc6', '#ffe2a8'] : [`rgba(158, 207, 198, ${ghostOpacity})`, `rgba(220, 236, 184, ${ghostOpacity * secondaryScale})`];
   if (active) return tone.active;
   return [
@@ -104,56 +79,6 @@ const getAerialCameraAltitude = (distance, progress = 0.5, landingProgress = 0) 
 
 const clamp01 = (value) => Math.max(0, Math.min(1, value));
 
-const getCenteredRouteView = (event) => {
-  if (!event) return null;
-
-  const fromLat = Number(event.from_lat);
-  const fromLng = Number(event.from_lng);
-  const toLat = Number(event.to_lat);
-  const toLng = Number(event.to_lng);
-  if (![fromLat, fromLng, toLat, toLng].every(Number.isFinite)) return null;
-
-  const lngDelta = ((((toLng - fromLng) + 540) % 360) - 180);
-  const midLng = ((((fromLng + (lngDelta / 2)) + 540) % 360) - 180);
-  const distance = getGreatCircleDistance(fromLat, fromLng, toLat, toLng);
-  const altitude = Math.max(0.92, Math.min(1.85, calculateCameraAltitude(distance, 'start') * 1.12));
-
-  return {
-    lat: (fromLat + toLat) / 2,
-    lng: midLng,
-    altitude
-  };
-};
-
-const getVehicleViewportScale = (mode, dimensions, recordingActive, recordingViewMode) => {
-  const width = Number(dimensions?.width || window.innerWidth || 1280);
-  const height = Number(dimensions?.height || window.innerHeight || 720);
-  const shortSide = Math.min(width, height);
-  const longSide = Math.max(width, height);
-  const compactHeightScale = height < 760 ? 0.82 : height < 900 ? 0.92 : 1;
-  const compactWidthScale = width < 980 ? 0.76 : width < 1280 ? 0.9 : 1;
-  const smallScreenScale = Math.min(compactHeightScale, compactWidthScale);
-  const recordingScale = recordingActive
-    ? recordingViewMode === 'aerial'
-      ? 0.78
-      : 0.86
-    : 1;
-
-  const modeScale = {
-    starship: 0.58,
-    comet: 0.76,
-    hero: 0.82,
-    ufo: 0.86,
-    plane: 0.92,
-    ship: 0.94,
-    train: 0.94,
-    ground: 0.94
-  }[mode] || 0.9;
-
-  const viewportBias = Math.max(0.62, Math.min(1, shortSide / 820, longSide / 1440));
-  return Math.max(0.34, Math.min(1, modeScale * smallScreenScale * recordingScale * viewportBias));
-};
-
 const applyRouteStyle = (visual, active, routeStyle) => ({
   ...visual,
   dashLength: active
@@ -186,7 +111,7 @@ const getTransportVisual = (event, active, focusMode, fallbackMode = 'plane', vi
     ringPeriod: active ? 900 : 2400
   };
 
-  if (transport === 'ship') {
+  if (TRANSPORTS[transport].tone === 'ship') {
     return applyRouteStyle({
       ...base,
       arcColor: getRouteColors(theme, transport, active, ghostOpacity, 0.72),
@@ -202,7 +127,7 @@ const getTransportVisual = (event, active, focusMode, fallbackMode = 'plane', vi
     }, active, routeStyle);
   }
 
-  if (transport === 'starship') {
+  if (TRANSPORTS[transport].tone === 'starship') {
     return applyRouteStyle({
       ...base,
       arcColor: getRouteColors(theme, transport, active, ghostOpacity, 0.62),
@@ -218,7 +143,7 @@ const getTransportVisual = (event, active, focusMode, fallbackMode = 'plane', vi
     }, active, routeStyle);
   }
 
-  if (transport === 'train' || transport === 'ground') {
+  if (TRANSPORTS[transport].tone === 'ground') {
     return applyRouteStyle({
       ...base,
       arcColor: getRouteColors(theme, transport, active, ghostOpacity, 0.52),
@@ -237,64 +162,16 @@ const getTransportVisual = (event, active, focusMode, fallbackMode = 'plane', vi
   return applyRouteStyle(base, active, routeStyle);
 };
 
-const getHeading = (phi1, lam1, phi2, lam2) => {
-  const y = Math.sin(lam2 - lam1) * Math.cos(phi2);
-  const x = Math.cos(phi1) * Math.sin(phi2) -
-            Math.sin(phi1) * Math.cos(phi2) * Math.cos(lam2 - lam1);
-  const theta = Math.atan2(y, x);
-  return (theta * RAD_TO_DEG + 360) % 360;
-};
-
-const createGreatCircleInterpolator = (lat1, lng1, lat2, lng2) => {
-  const phi1 = lat1 * DEG_TO_RAD;
-  const lambda1 = lng1 * DEG_TO_RAD;
-  const phi2 = lat2 * DEG_TO_RAD;
-  const lambda2 = lng2 * DEG_TO_RAD;
-  const sinPhiDelta = Math.sin((phi2 - phi1) / 2);
-  const sinLambdaDelta = Math.sin((lambda2 - lambda1) / 2);
-  const d = 2 * Math.asin(Math.sqrt(
-    sinPhiDelta * sinPhiDelta +
-    Math.cos(phi1) * Math.cos(phi2) * sinLambdaDelta * sinLambdaDelta
-  ));
-  const sinD = Math.sin(d);
-
-  if (d === 0 || sinD === 0) {
-    return () => ({ lat: lat1, lng: lng1 });
-  }
-
-  const cosPhi1 = Math.cos(phi1);
-  const cosPhi2 = Math.cos(phi2);
-  const sinPhi1 = Math.sin(phi1);
-  const sinPhi2 = Math.sin(phi2);
-  const cosLambda1 = Math.cos(lambda1);
-  const sinLambda1 = Math.sin(lambda1);
-  const cosLambda2 = Math.cos(lambda2);
-  const sinLambda2 = Math.sin(lambda2);
-
-  return (t) => {
-    const a = Math.sin((1 - t) * d) / sinD;
-    const b = Math.sin(t * d) / sinD;
-
-    const x = a * cosPhi1 * cosLambda1 + b * cosPhi2 * cosLambda2;
-    const y = a * cosPhi1 * sinLambda1 + b * cosPhi2 * sinLambda2;
-    const z = a * sinPhi1 + b * sinPhi2;
-
-    return {
-      lat: Math.atan2(z, Math.sqrt(x * x + y * y)) * RAD_TO_DEG,
-      lng: Math.atan2(y, x) * RAD_TO_DEG
-    };
-  };
-};
-
-const TravelGlobe = forwardRef(({ events, currentEventIndex, isPlaying, onGlobeClick, onGlobeContextPick, onMarkerClick, onWorldHighlightClick, speed, vehicleMode, freeCameraMode, forcedCamera, globeVisual, recordingActive, recordingViewMode }, ref) => {
+const EMPTY_ROUTES = [];
+const TravelGlobe = forwardRef(({ viewRequest, onSegmentEnd, resting, welcome, events, currentEventIndex, isPlaying, onGlobeClick, onGlobeContextPick, onMarkerClick, onWorldHighlightClick, speed, vehicleMode, freeCameraMode, forcedCamera, globeVisual, recordingActive, recordingViewMode }, ref) => {
   const globeEl = useRef();
-  const cameraTimerRefs = useRef([]);
-  const animationFrameRef = useRef(null);
+  const segmentEnd = useRef(onSegmentEnd);
+  const playhead = useRef({ key: null, elapsed: 0 });
+  useEffect(() => { segmentEnd.current = onSegmentEnd; }, [onSegmentEnd]);
   const travelerTextureCacheRef = useRef(new Map());
   const recordingHudRef = useRef({ frame: null, routeSprite: null, routeKey: null, starshipSprite: null });
   const recordingHudDataRef = useRef(null);
-  const lastSimulationFrameRef = useRef(0);
-  const lastSunUpdateRef = useRef(0);
+
   const [dimensions, setDimensions] = useState({
     width: window.innerWidth,
     height: window.innerHeight
@@ -304,7 +181,6 @@ const TravelGlobe = forwardRef(({ events, currentEventIndex, isPlaying, onGlobeC
     ...(globeVisual || {})
   }), [globeVisual]);
   const globeTheme = useMemo(() => getGlobeTheme(visualConfig.themeId), [visualConfig.themeId]);
-  const routeStyle = useMemo(() => getRouteStyle(visualConfig.routeStyleId), [visualConfig.routeStyleId]);
   const markerStyle = useMemo(() => getMarkerStyle(visualConfig.markerStyleId), [visualConfig.markerStyleId]);
   const markerVisualKey = `${visualConfig.themeId}:${visualConfig.markerStyleId}`;
 
@@ -315,10 +191,18 @@ const TravelGlobe = forwardRef(({ events, currentEventIndex, isPlaying, onGlobeC
     }
   }), []);
 
-  const clearCameraTimers = () => {
-    cameraTimerRefs.current.forEach(timerId => clearTimeout(timerId));
-    cameraTimerRefs.current = [];
-  };
+  const globeOffset = useMemo(() => {
+    if (!welcome) return [0, 0];
+    if (dimensions.width >= 900) return [dimensions.width * 0.15, 0];
+    return [0, -dimensions.height * 0.105];
+  }, [dimensions, welcome]);
+
+  useEffect(() => {
+    if (!resting) return;
+    const globe = globeEl.current;
+    globe?.pauseAnimation();
+    return () => globe?.resumeAnimation();
+  }, [resting]);
 
   useGlobeContextPick(globeEl, dimensions, onGlobeContextPick);
 
@@ -340,56 +224,52 @@ const TravelGlobe = forwardRef(({ events, currentEventIndex, isPlaying, onGlobeC
           lat: forcedCamera.lat,
           lng: forcedCamera.lng,
           altitude: forcedCamera.altitude || 1.5
-       }, forcedCamera.duration || 1000);
+       }, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : (forcedCamera.duration ?? 1000));
     }
   }, [forcedCamera]);
 
-  const [airplanePos, setAirplanePos] = useState(null);
+  const [flight, setFlight] = useState(null);
 
+  const appliedRequest = useRef(null);
+  const manualView = useRef(false);
   const currentEvent = events[currentEventIndex];
-  const isFlightFocusMode = isPlaying && Boolean(currentEvent);
-
-  useEffect(() => {
-    if (!globeEl.current || isPlaying || freeCameraMode || forcedCamera) return;
-
-    const view = getCenteredRouteView(currentEvent);
-    if (!view) return;
-
-    const timerId = setTimeout(() => {
-      globeEl.current?.pointOfView(view, 900);
-    }, 120);
-
-    return () => clearTimeout(timerId);
-  }, [currentEvent, currentEventIndex, forcedCamera, freeCameraMode, isPlaying]);
+  const routeKey = currentEvent ? `${currentEvent.id ?? currentEventIndex}:${recordingActive}` : null;
+  const paused = !isPlaying && !forcedCamera && flight?.routeKey === routeKey && flight?.elapsed < 1;
+  const isFlightFocusMode = (isPlaying || paused) && Boolean(currentEvent);
 
   const cityClusters = useMemo(() => {
     return buildVisitedCityClusters(events);
   }, [events]);
 
-  const arcsData = useMemo(() => {
-    return events.map((e, i) => {
-      const active = i === currentEventIndex;
-      const visual = getTransportVisual(e, active, isFlightFocusMode, vehicleMode, visualConfig);
+  // Keep the complete playback list, drawing coincident routes just once.
+  const routes = useMemo(() => {
+    const groups = new Map();
+    events.forEach((event, index) => {
+      const coords = [event.from_lat, event.from_lng, event.to_lat, event.to_lng].map(Number);
+      if (!coords.every(Number.isFinite)) return;
+      const key = coords.join(',') + ':' + normalizeTransport(event, vehicleMode);
+      if (!groups.has(key)) groups.set(key, { coords, event, indices: new Set() });
+      groups.get(key).indices.add(index);
+    });
+    return [...groups.values()];
+  }, [events, vehicleMode]);
 
-      return {
-        startLat: Number(e.from_lat),
-        startLng: Number(e.from_lng),
-        endLat: Number(e.to_lat),
-        endLng: Number(e.to_lng),
-        color: visual.arcColor,
-        active,
-        focusMode: isFlightFocusMode,
-        transport: visual.transport,
-        visual,
-        title: e.title
-      };
-    }).filter(Boolean).filter(e =>
-      Number.isFinite(e.startLat) &&
-      Number.isFinite(e.startLng) &&
-      Number.isFinite(e.endLat) &&
-      Number.isFinite(e.endLng)
-    );
-  }, [events, currentEventIndex, isFlightFocusMode, vehicleMode, visualConfig]);
+  const arcsData = useMemo(() => routes.map(({ coords, event, indices }) => {
+    const active = indices.has(currentEventIndex);
+    const visual = getTransportVisual(event, active, isFlightFocusMode, vehicleMode, visualConfig);
+    const [startLat, startLng, endLat, endLng] = coords;
+    const kilometers = getGreatCircleDistance(...coords);
+    visual.altitude = routeHeight(visual.transport, kilometers, visual.altitude);
+    visual.stroke *= Math.max(.04, Math.min(1, kilometers / 1800));
+    if (active) {
+      visual.dashGap = 0;
+      visual.dashLength = 1;
+      visual.dashTime = 0;
+      visual.stroke = Math.min(visual.stroke, Math.max(.018, Math.min(.42, kilometers / 3800)));
+    }
+    return { startLat, startLng, endLat, endLng, active, visual, title: event.title,
+      transport: visual.transport, focusMode: isFlightFocusMode, color: visual.arcColor };
+  }), [routes, currentEventIndex, isFlightFocusMode, vehicleMode, visualConfig]);
 
   const focusRouteCities = useMemo(() => {
     if (!currentEvent) return [];
@@ -415,7 +295,7 @@ const TravelGlobe = forwardRef(({ events, currentEventIndex, isPlaying, onGlobeC
   }, [currentEvent]);
 
   const labelCityMarkers = useMemo(() => {
-    if (!isFlightFocusMode) {
+    if (!isFlightFocusMode && !['side', 'route', 'near'].includes(viewRequest?.type)) {
       const priorityNames = new Set([
         currentEvent?.from_name,
         currentEvent?.to_name
@@ -426,7 +306,16 @@ const TravelGlobe = forwardRef(({ events, currentEventIndex, isPlaying, onGlobeC
         .filter(city => !priorityNames.has(city.name))
         .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
 
-      return [...priorityCities, ...remainingCities].slice(0, OVERVIEW_LABEL_LIMIT);
+      const markers = [];
+      const positions = new Set();
+      for (const city of [...priorityCities, ...remainingCities]) {
+        const key = `${city.lat},${city.lng}`;
+        if (positions.has(key)) continue;
+        positions.add(key);
+        markers.push(city);
+        if (markers.length === OVERVIEW_LABEL_LIMIT) break;
+      }
+      return markers;
     }
 
     return focusRouteCities.map(routeCity => {
@@ -437,7 +326,7 @@ const TravelGlobe = forwardRef(({ events, currentEventIndex, isPlaying, onGlobeC
         events: cluster?.events ?? []
       };
     });
-  }, [cityClusters, currentEvent?.from_name, currentEvent?.to_name, focusRouteCities, isFlightFocusMode]);
+  }, [cityClusters, currentEvent?.from_name, currentEvent?.to_name, focusRouteCities, isFlightFocusMode, viewRequest]);
 
   const labelsData = useMemo(() => {
     return labelCityMarkers
@@ -449,23 +338,93 @@ const TravelGlobe = forwardRef(({ events, currentEventIndex, isPlaying, onGlobeC
           lat: Number(c.lat),
           lng: Number(c.lng),
           active,
-          focusMode: isFlightFocusMode,
-          visualKey: markerVisualKey,
+          focusMode: isFlightFocusMode || ['route', 'near', 'side'].includes(viewRequest?.type),
+          sideView: viewRequest?.type === 'side',
+          visualKey: markerVisualKey + ':' + viewRequest?.type,
           label: isFlightFocusMode ? c.name : `${c.name}${c.count > 1 ? ` x${c.count}` : ''}`
         };
       });
-  }, [labelCityMarkers, currentEvent, isFlightFocusMode, markerVisualKey]);
+  }, [labelCityMarkers, currentEvent, isFlightFocusMode, markerVisualKey, viewRequest]);
 
   const visitedDestinationIndex = useMemo(() => buildVisitedDestinationIndex(events), [events]);
 
   const worldHighlightMarkers = useMemo(() => {
+    if (isFlightFocusMode || ['route', 'side', 'near'].includes(viewRequest?.type)) return [];
     return getWorldHighlightMarkers({
       isFlightFocusMode,
       markerStyle,
       visualConfig,
       visitedDestinationIndex
     });
-  }, [isFlightFocusMode, markerStyle, visitedDestinationIndex, visualConfig]);
+  }, [isFlightFocusMode, markerStyle, viewRequest, visitedDestinationIndex, visualConfig]);
+
+  const activeRoute = useMemo(() => arcsData.find(route => route.active), [arcsData]);
+  const distance = useMemo(() => currentEvent ? getGreatCircleDistance(
+    +currentEvent.from_lat, +currentEvent.from_lng, +currentEvent.to_lat, +currentEvent.to_lng
+  ) : 0, [currentEvent]);
+  const profile = viewRequest?.type === 'side' && !forcedCamera && distance > .1
+    ? TRANSPORTS[activeRoute?.transport]?.side : null;
+  const sample = useMemo(() => {
+    if (!activeRoute || !currentEvent) return null;
+    return profile ? horizonTrack(currentEvent, distance, profile) : routeSampler(currentEvent, activeRoute.visual.altitude);
+  }, [activeRoute, currentEvent, profile, distance]);
+
+  const airplanePos = useMemo(() => flight?.routeKey === routeKey && sample
+    ? { ...legPosition(sample, flight.progress), ...flight } : null, [flight, routeKey, sample]);
+  const focusRoute = useCallback(() => {
+    const globe = globeEl.current;
+    if (!globe) return null;
+    return frameRoute(currentEvent, dimensions.width, dimensions.height,
+      globe.camera().fov, activeRoute?.visual.altitude);
+  }, [currentEvent, activeRoute, dimensions]);
+
+  useEffect(() => {
+    const globe = globeEl.current;
+    if (!globe || !viewRequest || viewRequest === appliedRequest.current) return;
+    appliedRequest.current = viewRequest;
+    const { type } = viewRequest;
+    manualView.current = type !== 'route';
+    const view = globe.pointOfView();
+    const fit = focusRoute();
+    const center = airplanePos ?? fit ?? view;
+    const min = Math.max(.024, (airplanePos?.altitude || 0) + .024);
+    const world = Math.max(2.35, 2.65 * dimensions.height / dimensions.width);
+    const presets = {
+      route: fit,
+      near: { lat: center.lat, lng: center.lng, altitude: min + Math.min(.22, (fit?.altitude || 1) * .26) },
+      world: { altitude: Math.min(world, 7) },
+      in: { altitude: Math.max(min, view.altitude * .62) },
+      out: { altitude: Math.min(9, view.altitude * 1.62) }
+    };
+    if (presets[type]) globe.pointOfView(presets[type], window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 320);
+  }, [airplanePos, dimensions, focusRoute, viewRequest]);
+
+  useEffect(() => {
+    if (viewRequest?.type === 'side' || forcedCamera || (freeCameraMode && manualView.current) || (isFlightFocusMode && !freeCameraMode)) return;
+    const view = focusRoute();
+    if (!view) return;
+    const id = setTimeout(() => {
+      globeEl.current?.pointOfView(view, window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 450);
+    }, 80);
+    return () => clearTimeout(id);
+  }, [focusRoute, forcedCamera, freeCameraMode, isFlightFocusMode, viewRequest]);
+
+  const pullback = activeRoute?.transport === 'starship' && airplanePos && airplanePos.routeKey === routeKey
+    && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    ? .08 * starshipThrust(airplanePos.progress) : 0;
+  const side = useMemo(() => {
+    if (viewRequest?.type !== 'side' || forcedCamera || !sample || !globeEl.current) return null;
+    const point = airplanePos?.routeKey === routeKey ? airplanePos : { ...sample(isPlaying ? 0 : .5), progress: isPlaying ? 0 : .5 };
+    const previous = events[currentEventIndex - 1];
+    const connected = previous && +previous.to_lat === +currentEvent.from_lat
+      && +previous.to_lng === +currentEvent.from_lng;
+    const blend = connected && point.elapsed < .16 && !window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ? 1 - smoothRange(point.elapsed, 0, .16) : 0;
+    return sideView(currentEvent, point, dimensions.height, globeEl.current.camera().fov, pullback, previous, blend, profile);
+  }, [viewRequest, currentEvent, dimensions, airplanePos, sample, forcedCamera, routeKey, pullback, events, currentEventIndex, isPlaying, profile]);
+
+  const telemetry = airplanePos && airplanePos.routeKey === routeKey && activeRoute?.transport === 'starship'
+    ? starshipReadout(airplanePos, distance) : null;
 
   const recordingHudData = useMemo(() => {
     if (!recordingActive || !isFlightFocusMode || !currentEvent) return null;
@@ -476,9 +435,8 @@ const TravelGlobe = forwardRef(({ events, currentEventIndex, isPlaying, onGlobeC
     const toLng = Number(currentEvent.to_lng);
     if (![fromLat, fromLng, toLat, toLng].every(Number.isFinite)) return null;
 
-    const progress = Math.max(0, Math.min(1, Number(airplanePos?.progress ?? 0)));
     const transport = normalizeTransport(currentEvent, vehicleMode);
-    const transportLabel = TRANSPORT_LABELS[transport] || TRANSPORT_LABELS.plane;
+    const transportLabel = TRANSPORTS[transport].marker;
     const dateLabel = formatRouteDate(currentEvent.start_datetime || currentEvent.date);
     const route = {
       fromName: currentEvent.from_name,
@@ -488,31 +446,8 @@ const TravelGlobe = forwardRef(({ events, currentEventIndex, isPlaying, onGlobeC
       key: [currentEvent.id ?? currentEventIndex, currentEvent.from_name, currentEvent.to_name, dateLabel, transportLabel].join(':')
     };
 
-    if (transport !== 'starship') return { route, starship: null };
-
-    const distance = getGreatCircleDistance(fromLat, fromLng, toLat, toLng);
-    const boostCurve = Math.max(0, 1 - progress / 0.34);
-    const entryCurve = Math.max(0, (progress - 0.72) / 0.28);
-    const arcLift = Math.sin(progress * Math.PI);
-    const headingRadians = Number.isFinite(Number(airplanePos?.heading))
-      ? Number(airplanePos.heading) * DEG_TO_RAD
-      : 0;
-
-    return {
-      route,
-      starship: {
-        progress,
-        currentLat: Number(airplanePos?.lat || fromLat),
-        currentLng: Number(airplanePos?.lng || fromLng),
-        headingRadians,
-        speedKmh: (2200 + distance * 0.1 + boostCurve * 5100 - entryCurve * 1700) * speed,
-        altitudeKm: 22 + arcLift * 70 + progress * 14,
-        lox: Math.max(0.18, 1 - progress * 0.62),
-        ch4: Math.max(0.12, 1 - progress * 0.58),
-        throttle: Math.max(0.12, 0.9 - progress * 0.32 + boostCurve * 0.24 + entryCurve * 0.18)
-      }
-    };
-  }, [airplanePos, currentEvent, currentEventIndex, isFlightFocusMode, recordingActive, speed, vehicleMode]);
+    return { route, starship: telemetry };
+  }, [currentEvent, currentEventIndex, isFlightFocusMode, recordingActive, telemetry, vehicleMode]);
 
   useEffect(() => {
     recordingHudDataRef.current = recordingHudData;
@@ -532,61 +467,23 @@ const TravelGlobe = forwardRef(({ events, currentEventIndex, isPlaying, onGlobeC
   }, []);
 
   const createGlobeSprite = useCallback((item, globeRadius) => {
-    if (item.type === 'vehicle') {
-      return createVehicleObject(item, globeRadius, toGlobeVector, travelerTextureCacheRef);
-    }
     return createGlobeMarkerObject(item, globeRadius, toGlobeVector, globeTheme, markerStyle);
   }, [globeTheme, markerStyle, toGlobeVector]);
 
   const updateGlobeSprite = useCallback((obj, item, globeRadius) => {
     if (!obj || !item) return;
 
-    if (item.type === 'vehicle') {
-      updateVehicleObject(obj, item, globeRadius, toGlobeVector, travelerTextureCacheRef);
-      return;
-    }
-
     updateGlobeMarkerObject(obj, item, globeRadius, toGlobeVector, globeTheme, markerStyle);
   }, [globeTheme, markerStyle, toGlobeVector]);
 
-  const customLayerData = useMemo(() => {
-    const remainingAerialKm = airplanePos && currentEvent
-      ? getGreatCircleDistance(
-          Number(airplanePos.lat),
-          Number(airplanePos.lng),
-          Number(currentEvent.to_lat),
-          Number(currentEvent.to_lng)
-        )
-      : Infinity;
-    const landingProgress = recordingActive && recordingViewMode === 'aerial'
-      ? Math.max(
-          clamp01((Number(airplanePos?.progress || 0) - 0.68) / 0.32),
-          clamp01(1 - (remainingAerialKm / AERIAL_LANDING_APPROACH_KM))
-        )
-      : 0;
-    const vehicleData = airplanePos
-      ? (() => {
-        const normalizedMode = normalizeTransport(null, vehicleMode);
-        return [{
-          ...airplanePos,
-          lat: Number(airplanePos.lat),
-          lng: Number(airplanePos.lng),
-          landingProgress,
-          vehicleMode: normalizedMode,
-          viewportScale: getVehicleViewportScale(normalizedMode, dimensions, recordingActive, recordingViewMode),
-          routeFromName: currentEvent?.from_name,
-          routeToName: currentEvent?.to_name,
-          vehicleLift: routeStyle.vehicleLift,
-          type: 'vehicle'
-        }];
-      })()
-      : [];
-
-    return [...worldHighlightMarkers, ...labelsData, ...vehicleData];
-  }, [airplanePos, currentEvent, dimensions, labelsData, recordingActive, recordingViewMode, routeStyle.vehicleLift, vehicleMode, worldHighlightMarkers]);
+  const customLayerData = useMemo(() => [...worldHighlightMarkers, ...labelsData],
+    [worldHighlightMarkers, labelsData]);
 
   const ringsData = useMemo(() => {
-    const cityRings = cityClusters.map(c => {
+    const visible = isFlightFocusMode
+      ? cityClusters.filter(c => c.name === currentEvent.from_name || c.name === currentEvent.to_name)
+      : cityClusters;
+    const cityRings = visible.map(c => {
       const active = currentEvent?.to_name === c.name;
       const currentLegVisual = getTransportVisual(currentEvent, active, isFlightFocusMode, vehicleMode, visualConfig);
 
@@ -608,264 +505,125 @@ const TravelGlobe = forwardRef(({ events, currentEventIndex, isPlaying, onGlobeC
       worldHighlight: true
     }));
 
+    if (distance < 160 || viewRequest?.type === 'near') return [];
     return [...worldHighlightRings, ...cityRings];
-  }, [cityClusters, currentEvent, isFlightFocusMode, vehicleMode, visualConfig, worldHighlightMarkers]);
+  }, [cityClusters, currentEvent, distance, isFlightFocusMode, vehicleMode, visualConfig, worldHighlightMarkers, viewRequest]);
 
-  const applySunPosition = useCallback((sunPosition) => {
-    if (!sunPosition || !globeEl.current) return;
+  const { material: surface, clock, sun } = useGlobeDaylight(
+    globeEl, visualConfig.solarMode, isFlightFocusMode, currentEvent, airplanePos, resting, Boolean(profile)
+  );
 
-    const scene = globeEl.current.scene();
-    const sunLight = scene.getObjectByName('SunLight');
-    if (!sunLight) return;
-
-    const ALTITUDE = 100;
-    const phi = (90 - sunPosition.lat) * (Math.PI / 180);
-    const theta = (sunPosition.lng + 180) * (Math.PI / 180);
-
-    const x = -(ALTITUDE * Math.sin(phi) * Math.cos(theta));
-    const z = ALTITUDE * Math.sin(phi) * Math.sin(theta);
-    const y = ALTITUDE * Math.cos(phi);
-
-    sunLight.position.set(x, y, z);
-  }, []);
-
-  // Setup Lighting Effect
+  // Speed, view changes and resume all continue from the same point on the leg.
   useEffect(() => {
-    if (globeEl.current) {
-      const scene = globeEl.current.scene();
-      let sunLight = scene.getObjectByName('SunLight');
-      if (!sunLight) {
-        sunLight = new THREE.DirectionalLight(0xffffff, globeTheme.sunIntensity);
-        sunLight.name = 'SunLight';
-        scene.add(sunLight);
-      } else {
-        sunLight.intensity = globeTheme.sunIntensity;
-      }
-
-      let ambient = scene.getObjectByName('VoyageAmbientLight');
-      if (!ambient) {
-        ambient = new THREE.AmbientLight(0x404040, globeTheme.ambientIntensity);
-        ambient.name = 'VoyageAmbientLight';
-        scene.add(ambient);
-      } else {
-        ambient.intensity = globeTheme.ambientIntensity;
-      }
-
-      applySunPosition(calculateSunPosition(new Date()));
+    if (playhead.current.key !== routeKey) playhead.current = { key: routeKey, elapsed: 0 };
+    if (!isPlaying || !currentEvent) {
+      if (!paused && !(airplanePos?.routeKey === routeKey && airplanePos?.stopped && viewRequest?.type === 'side')) setFlight(null);
+      return;
     }
-  }, [applySunPosition, globeTheme.ambientIntensity, globeTheme.sunIntensity]);
-
-
-  useEffect(() => {
-    clearCameraTimers();
-    if (animationFrameRef.current) {
-      cancelAnimationFrame(animationFrameRef.current);
-      animationFrameRef.current = null;
+    if (!sample) {
+      const skip = setTimeout(() => segmentEnd.current(), 0);
+      return () => clearTimeout(skip);
     }
-
-    if (currentEventIndex >= 0 && currentEventIndex < events.length && isPlaying && currentEvent) {
-      const current = currentEvent;
-      const fromLat = Number(current.from_lat);
-      const fromLng = Number(current.from_lng);
-      const toLat = Number(current.to_lat);
-      const toLng = Number(current.to_lng);
-
-      if (![fromLat, fromLng, toLat, toLng].every(Number.isFinite)) {
-        setAirplanePos(null);
-        return undefined;
-      }
-
-      // Calculate flight distance for physics scaling
-      const distance = getGreatCircleDistance(fromLat, fromLng, toLat, toLng);
-      const interpolateRoute = createGreatCircleInterpolator(fromLat, fromLng, toLat, toLng);
-
-      let startTime = performance.now();
-      lastSimulationFrameRef.current = 0;
-      lastSunUpdateRef.current = 0;
-      // Scale duration with distance - longer flights take more time to visualize
-      const baseDuration = Math.max(5000, Math.min(distance * 0.8, 12000));
-      const duration = baseDuration / speed;
-      const useAerialRecordingView = recordingActive && recordingViewMode === 'aerial' && !freeCameraMode;
-
-      // Base Date from Event
-      const startDate = current.start_datetime ? new Date(current.start_datetime) : new Date();
-
-      let previousHeading = null;
-
-      const updateAirplane = (frameTime = performance.now()) => {
-        const elapsed = frameTime - startTime;
-        const progress = Math.min(elapsed / duration, 1);
-
-        if (
-          progress < 1 &&
-          frameTime - lastSimulationFrameRef.current < SIMULATION_FRAME_INTERVAL_MS
-        ) {
-          animationFrameRef.current = requestAnimationFrame(updateAirplane);
-          return;
-        }
-
-        lastSimulationFrameRef.current = frameTime;
-
-        // Calculate flight physics parameters
-        const phase = calculateFlightPhase(progress);
-        const altitude = calculateAltitude(progress, distance);
-        const speedMultiplier = calculateSpeed(progress, 1.0);
-
-        // Calculate Simulated Current Time (4 hours of flight simulation)
-        if (
-          progress === 1 ||
-          frameTime - lastSunUpdateRef.current >= SUN_UPDATE_INTERVAL_MS
-        ) {
-          const simulatedTime = new Date(startDate.getTime() + (progress * 4 * 60 * 60 * 1000));
-          applySunPosition(calculateSunPosition(simulatedTime));
-          lastSunUpdateRef.current = frameTime;
-        }
-
-        // Use Great Circle Interpolation for realistic curved path
-        const nextPos = interpolateRoute(progress);
-
-        const futureProgress = Math.min(progress + 0.01, 1);
-        const futurePos = interpolateRoute(futureProgress);
-
-        const heading = getHeading(
-          nextPos.lat * DEG_TO_RAD,
-          nextPos.lng * DEG_TO_RAD,
-          futurePos.lat * DEG_TO_RAD,
-          futurePos.lng * DEG_TO_RAD
-        );
-
-        // Calculate banking angle based on heading change
-        const bank = previousHeading !== null
-          ? calculateBankAngle(heading, previousHeading, speedMultiplier)
-          : 0;
-
-        // Calculate pitch angle based on flight phase
-        const pitch = calculatePitch(progress, phase);
-
-        previousHeading = heading;
-
-        setAirplanePos({
-          lat: nextPos.lat,
-          lng: nextPos.lng,
-          targetLat: futurePos.lat,
-          targetLng: futurePos.lng,
-          altitude,
-          heading,
-          bank,
-          pitch,
-          phase,
-          progress
-        });
-
-        if (progress < 1) {
-          animationFrameRef.current = requestAnimationFrame(updateAirplane);
-        } else {
-          setAirplanePos(null);
-        }
-      };
-
-      updateAirplane();
-
-      // Camera Animation - only auto-follow if NOT in free camera mode
-      if (!freeCameraMode && globeEl.current) {
-        // Calculate optimal altitudes based on flight distance
-        const initialCameraAlt = calculateCameraAltitude(distance, 'start');
-        const finalCameraAlt = calculateCameraAltitude(distance, 'end');
-
-        // Calculate arc midpoint for better framing
-        const midpointLat = (fromLat + toLat) / 2;
-        const midpointLng = (fromLng + toLng) / 2;
-        const midpointAlt = initialCameraAlt * 1.15; // Slightly zoom out at midpoint to see full arc
-
-        if (useAerialRecordingView) {
-          const approachAnchor = interpolateRoute(0.68);
-          const approachAltitude = getAerialCameraAltitude(distance, 0.45, 0) + 0.16;
-          const landingAltitude = getAerialCameraAltitude(distance, 0.92, 1);
-          const settleDelay = Math.min(1100, Math.max(520, duration * 0.16));
-          const landingDuration = Math.min(3600, Math.max(1800, duration * 0.52));
-
-          globeEl.current.pointOfView({
-            lat: approachAnchor.lat,
-            lng: approachAnchor.lng,
-            altitude: approachAltitude
-          }, 760);
-
-          const landingCameraTimer = setTimeout(() => {
-            globeEl.current?.pointOfView({
-              lat: toLat,
-              lng: toLng,
-              altitude: landingAltitude
-            }, landingDuration);
-          }, settleDelay);
-          cameraTimerRefs.current.push(landingCameraTimer);
-        } else {
-          // 3-phase camera movement: from → midpoint → to
-          // Phase 1: Move to origin city
-          globeEl.current.pointOfView({
-            lat: fromLat,
-            lng: fromLng,
-            altitude: initialCameraAlt
-          }, 800);
-
-          // Phase 2: Pan to arc midpoint (shows full flight path)
-          const midpointTimer = setTimeout(() => {
-            globeEl.current?.pointOfView({
-              lat: midpointLat,
-              lng: midpointLng,
-              altitude: midpointAlt
-            }, 2000); // 2 seconds to reach midpoint
-          }, 1000);
-          cameraTimerRefs.current.push(midpointTimer);
-
-          // Phase 3: Continue to destination
-          const destinationTimer = setTimeout(() => {
-            globeEl.current?.pointOfView({
-              lat: toLat,
-              lng: toLng,
-              altitude: finalCameraAlt
-            }, 2000); // 2 seconds from midpoint to destination
-          }, 3000); // Start after reaching midpoint
-          cameraTimerRefs.current.push(destinationTimer);
-        }
-      }
-      // If freeCameraMode === true, camera stays wherever user positioned it
-    } else {
-      setAirplanePos(null);
-      // Default Sun to NOW if idle
-      applySunPosition(calculateSunPosition(new Date()));
-    }
-    return () => {
-      clearCameraTimers();
-      if (animationFrameRef.current) {
-        cancelAnimationFrame(animationFrameRef.current);
-        animationFrameRef.current = null;
+    let frame;
+    const duration = SEGMENT_DURATION_MS / speed;
+    let start = performance.now() - playhead.current.elapsed * duration;
+    let last = -Infinity;
+    const tick = now => {
+      const elapsed = clamp01((now - start) / duration);
+      if (elapsed < 1) frame = requestAnimationFrame(tick);
+      if (elapsed < 1 && now - last < SIMULATION_FRAME_INTERVAL_MS - 1) return;
+      last = now;
+      playhead.current.elapsed = elapsed;
+      const motion = legMotion(elapsed, activeRoute.transport);
+      setFlight({ ...motion, routeKey });
+      if (elapsed === 1) {
+        document.removeEventListener('visibilitychange', resume);
+        playhead.current.elapsed = 0;
+        segmentEnd.current();
       }
     };
-  }, [currentEventIndex, isPlaying, speed, events, currentEvent, freeCameraMode, applySunPosition, recordingActive, recordingViewMode]); // Added speed, events, and freeCameraMode dependency
+    const resume = () => {
+      cancelAnimationFrame(frame);
+      if (!recordingActive && document.hidden) return;
+      const now = performance.now();
+      start = now - playhead.current.elapsed * duration;
+      last = -Infinity;
+      tick(now);
+    };
+    if (!recordingActive) document.addEventListener('visibilitychange', resume);
+    resume();
+    return () => {
+      cancelAnimationFrame(frame);
+      document.removeEventListener('visibilitychange', resume);
+    };
+  }, [currentEvent, isPlaying, paused, routeKey, sample, speed, recordingActive]);
 
-  // Smooth transition when exiting free camera mode
+  // The camera follows the actual great circle, including date-line crossings.
   useEffect(() => {
-    if (!freeCameraMode && isPlaying && currentEventIndex >= 0 && currentEventIndex < events.length) {
-      // Gently return to auto-follow position when re-locking camera
-      const current = currentEvent;
-      if (current && globeEl.current) {
-        // Calculate distance for optimal altitude
-        const distance = getGreatCircleDistance(
-          current.from_lat, current.from_lng,
-          current.to_lat, current.to_lng
-        );
-        const optimalAlt = calculateCameraAltitude(distance, 'start');
-
-        globeEl.current.pointOfView({
-          lat: (current.from_lat + current.to_lat) / 2,  // Midpoint between origin and destination
-          lng: (current.from_lng + current.to_lng) / 2,
-          altitude: optimalAlt * 1.15  // Slightly higher to see arc
-        }, 1500);  // Smooth 1.5s transition
-      }
+    if (side && globeEl.current) {
+      globeEl.current.pointOfView(side.camera, 0);
+      return;
     }
-  }, [freeCameraMode, events, currentEvent, currentEventIndex, isPlaying]);
+    const pausedFollow = paused && viewRequest?.type === 'follow';
+    if ((!isPlaying && !pausedFollow) || freeCameraMode || !airplanePos || !globeEl.current || airplanePos.routeKey !== routeKey) return;
+    const { lat, lng, progress, altitude } = airplanePos;
+    const aerial = recordingActive && recordingViewMode === 'aerial';
+    const framing = aerial ? getAerialCameraAltitude(distance, progress, clamp01((progress - .68) / .32))
+      : Math.max(.065, Math.min(1.4, distance / 2400, calculateCameraAltitude(distance, 'start')));
+    const zoom = viewRequest?.type === 'near' ? Math.max(.032, framing * .46) : framing;
+    globeEl.current.pointOfView({ lat, lng, altitude: zoom * (1 + pullback) + altitude }, 0);
+  }, [airplanePos, distance, freeCameraMode, isPlaying, paused, recordingActive, recordingViewMode, routeKey, side, viewRequest, pullback]);
+
+  const vehicleRef = useRef(null);
+  const sideProfile = Boolean(side);
+  const vehiclePoint = useMemo(() => {
+    if (airplanePos?.routeKey === routeKey) return airplanePos;
+    if (!sideProfile || !sample) return null;
+    if (isPlaying) return { ...legPosition(sample, 0), progress: 0, routeKey };
+    const target = sample(.51);
+    return { ...sample(.5), progress: .5, routeKey, targetLat: target.lat, targetLng: target.lng, targetAltitude: target.altitude };
+  }, [airplanePos, routeKey, sideProfile, sample, isPlaying]);
+  useFlightSky(globeEl, side, profile, dimensions, vehiclePoint, sun, visualConfig.solarMode !== 'off');
+  const mode = (isFlightFocusMode || sideProfile) && activeRoute?.transport;
+  useEffect(() => {
+    const cache = travelerTextureCacheRef.current;
+    return () => {
+      cache.forEach(texture => texture.dispose());
+      cache.clear();
+    };
+  }, []);
+  useEffect(() => {
+    if (!mode || !globeEl.current) return;
+    const vehicle = createVehicleObject(mode, travelerTextureCacheRef, sideProfile);
+    vehicle.group.visible = false;
+    globeEl.current.scene().add(vehicle.group);
+    vehicleRef.current = vehicle;
+    return () => {
+      vehicle.dispose();
+      vehicleRef.current = null;
+    };
+  }, [mode, sideProfile]);
+  useEffect(() => {
+    const vehicle = vehicleRef.current;
+    if (!vehicle) return;
+    vehicle.group.visible = Boolean(vehiclePoint);
+    if (!vehiclePoint) return;
+    const globe = globeEl.current;
+    const refresh = () => vehicle.update(globe, vehiclePoint, dimensions, recordingActive, sideProfile);
+    refresh();
+    if (isPlaying) return;
+    const controls = globe.controls();
+    // The globe applies its off-axis projection on the next render.
+    let frame = requestAnimationFrame(() => { frame = requestAnimationFrame(refresh); });
+    controls.addEventListener('change', refresh);
+    return () => {
+      cancelAnimationFrame(frame);
+      controls.removeEventListener('change', refresh);
+    };
+  }, [vehiclePoint, dimensions, mode, recordingActive, sideProfile, isPlaying]);
 
   useEffect(() => {
+    if (!recordingActive) return;
     let disposed = false;
     const hud = recordingHudRef.current;
 
@@ -936,29 +694,37 @@ const TravelGlobe = forwardRef(({ events, currentEventIndex, isPlaying, onGlobeC
       removeRouteSprite();
       removeStarshipSprite();
     };
-  }, [dimensions]);
+  }, [dimensions, recordingActive]);
 
   return (
+    <>
     <Globe
       ref={globeEl}
+      globeOffset={side?.offset ?? globeOffset}
       width={dimensions.width}
       height={dimensions.height}
+      globeMaterial={surface}
+      globeCurvatureResolution={profile ? 1.5 : 4}
       globeImageUrl={globeTheme.globeImageUrl}
       bumpImageUrl={globeTheme.bumpImageUrl}
-      backgroundImageUrl={globeTheme.backgroundImageUrl}
+      backgroundImageUrl={profile && side ? null : globeTheme.backgroundImageUrl}
+      backgroundColor={profile && side ? (profile.space ? '#020819' : '#071a30') : '#000011'}
       
-      showAtmosphere={true}
+      showAtmosphere={!side || !profile}
       atmosphereColor={globeTheme.atmosphereColor}
       atmosphereAltitude={globeTheme.atmosphereAltitude}
       
-      arcsData={arcsData}
+      arcsData={profile && side ? EMPTY_ROUTES : arcsData}
+      arcsTransitionDuration={0}
+      arcCurveResolution={routes.length > 60 ? 32 : 64}
+      arcCircularResolution={routes.length > 60 ? 3 : 6}
       arcColor={d => d.visual?.arcColor || d.color}
       arcDashLength={d => d.visual?.dashLength ?? 0.3}
       arcDashGap={d => d.visual?.dashGap ?? 0.3}
       arcDashAnimateTime={d => d.visual?.dashTime ?? 5000}
       arcAltitude={d => d.visual?.altitude ?? 0.1}
       arcStroke={d => d.visual?.stroke ?? 0.35}
-      ringsData={ringsData}
+      ringsData={profile && side ? EMPTY_ROUTES : ringsData}
       ringColor={d => d.worldHighlight ? `rgba(255, 226, 168, ${d.focusMode ? 0.16 : 0.34})` : d.active ? d.visual?.ringColor || globeTheme.activeMarker : d.focusMode ? hexToRgba(globeTheme.marker, 0.24) : hexToRgba(globeTheme.marker, 0.58)}
       ringMaxRadius={d => d.worldHighlight ? (d.focusMode ? 0.52 : 0.92) * markerStyle.inactiveRingScale : (d.active ? d.visual?.ringMaxRadius || 3.2 : d.focusMode ? 0.65 : 1.85) * (d.active ? markerStyle.ringRadiusScale : markerStyle.inactiveRingScale)}
       ringPropagationSpeed={d => d.worldHighlight ? 0.62 * markerStyle.ringSpeedScale : (d.active ? d.visual?.ringSpeed || 4 : d.focusMode ? 1.1 : 2) * markerStyle.ringSpeedScale}
@@ -978,6 +744,18 @@ const TravelGlobe = forwardRef(({ events, currentEventIndex, isPlaying, onGlobeC
 
       onGlobeClick={({ lat, lng }) => onGlobeClick && onGlobeClick(lat, lng)}
     />
+    {isPlaying && !recordingActive && telemetry && <StarshipTelemetry visible telemetry={telemetry}/>}
+    {isFlightFocusMode && airplanePos && airplanePos.routeKey === routeKey && !recordingActive && <div className="travel-clock" title="기기 시간대 기준">
+      <svg className="leg-progress" width="18" height="18" viewBox="0 0 20 20" aria-hidden="true">
+        <circle cx="10" cy="10" r="8" fill="none" stroke="#405864" strokeWidth="2.5"/>
+        <circle cx="10" cy="10" r="8" fill="none" stroke="#86ead3" strokeWidth="2.5"
+          pathLength="1" strokeDasharray="1" strokeDashoffset={1 - airplanePos.progress} transform="rotate(-90 10 10)"/>
+      </svg>
+      {paused ? <span>일시 정지</span> : clock && <span>{clock}</span>}
+      <span>{airplanePos.stopped ? arrivalLabel(mode) : airplanePos.progress === 0 ? '출발 준비'
+        : Math.ceil(distance * (1 - airplanePos.progress)).toLocaleString('ko-KR') + ' km 남음'}</span>
+    </div>}
+    </>
   );
 });
 

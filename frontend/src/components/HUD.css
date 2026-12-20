@@ -105,3 +105,70 @@
   color: #ffe2a8;
   font-size: 0.7rem;
 }
+
+.right-rail-stack .top-right :is(.add-toggle-btn, .log-btn, .utility-drawer-toggle) {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 44px;
+  gap: 4px;
+}
+.right-rail-stack .top-right :is(.add-toggle-btn, .log-btn, .utility-drawer-toggle) > span {
+  display: inline;
+  font-size: 12px;
+  letter-spacing: 0;
+  white-space: nowrap;
+}
+.data-error-banner.glass-panel { z-index: 160; flex-wrap: wrap; }
+.data-error-banner.glass-panel button { min-width: 44px; min-height: 44px; }
+@media (max-width: 720px) {
+  .right-rail-stack:not(.tools-visible) :is(.continent-navigator, .simulation-export-panel, .route-status-card) {
+    display: none;
+  }
+  .right-rail-stack.tools-visible:not(.theme-open) {
+    max-height: calc(100dvh - var(--control-safe-bottom, 200px) - 20px);
+    z-index: 126;
+    background: #07131e;
+  }
+  .right-rail-stack .top-right .utility-drawer .btn-label {
+    font-size: 12px;
+    letter-spacing: 0;
+    white-space: normal;
+  }
+}
+@media (max-width: 980px) {
+  .globe-inspector-collapsed.glass-panel {
+    top: auto;
+    left: 14px;
+    bottom: var(--control-safe-bottom, 190px);
+    z-index: 125;
+  }
+  .globe-inspector.glass-panel {
+    top: 12px;
+    bottom: 12px;
+    max-height: none;
+    z-index: 130;
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: #0b1924;
+  }
+  .data-error-banner.glass-panel { top: 42%; background: #302017; }
+}
+.scrubber-container input:focus-visible { outline: 2px solid #ffe2a8; outline-offset: 4px; }
+.journey-beat strong { animation: leg-enter 180ms ease-out; }
+@keyframes leg-enter {
+  from { opacity: .55; transform: translateY(4px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+.flight-route-display {
+  animation: route-enter 240ms ease-out;
+  opacity: 1;
+  pointer-events: none;
+}
+@keyframes route-enter {
+  from { opacity: 0; transform: translate(-50%, 8px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .camera-toggle, .flight-route-display, .controls-container * { animation: none !important; transition: none; }
+}

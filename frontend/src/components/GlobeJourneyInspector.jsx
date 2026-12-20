@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CalendarDays,
@@ -16,19 +16,6 @@ import {
 import './GlobeJourneyInspector.css';
 
 const hasValidCoords = (lat, lng) => Number.isFinite(Number(lat)) && Number.isFinite(Number(lng));
-
-const formatShortDate = (dateString) => {
-  if (!dateString) return 'Unknown date';
-  try {
-    return new Date(dateString).toLocaleDateString('en-US', {
-      month: 'short',
-      day: 'numeric',
-      year: 'numeric'
-    });
-  } catch {
-    return 'Invalid date';
-  }
-};
 
 const getTimelineDateParts = (startDateString, endDateString) => {
   const startDate = new Date(startDateString || '');
@@ -70,17 +57,17 @@ const formatDistanceValue = (value) => {
 const getTransportLabel = (transport) => {
   const key = String(transport || 'plane').toLowerCase();
   const labels = {
-    plane: 'Flight',
-    flight: 'Flight',
-    ship: 'Sea',
-    boat: 'Sea',
-    ferry: 'Sea',
-    cruise: 'Sea',
-    train: 'Rail',
-    rail: 'Rail',
-    car: 'Road',
-    bus: 'Road',
-    ground: 'Road'
+    plane: '비행기',
+    flight: '비행기',
+    ship: '배',
+    boat: '배',
+    ferry: '배',
+    cruise: '배',
+    train: '기차',
+    rail: '기차',
+    car: '자동차',
+    bus: '자동차',
+    ground: '자동차'
   };
   return labels[key] || 'Travel';
 };
@@ -92,16 +79,16 @@ const GlobeJourneyInspector = ({
   onCityFocus,
   onEventFocus,
   globeFilter = { dateFrom: '', dateTo: '', places: [] },
-  filterSummary = { isFiltered: false, dateLabel: 'All dates', placeLabel: 'All places', visibleLegs: 0, totalLegs: 0 },
+  filterSummary = { isFiltered: false, dateLabel: '전체 기간', placeLabel: '모든 장소', visibleLegs: 0, totalLegs: 0 },
   dateBounds = { min: '', max: '' },
-  datePresetOptions = [{ value: 'all', label: 'All dates' }, { value: 'range', label: 'Custom range' }],
+  datePresetOptions = [{ value: 'all', label: '전체 기간' }, { value: 'range', label: 'Custom range' }],
   placeOptions = [],
   onFilterChange,
   onFilterReset,
   onAddTravel
 }) => {
   const [activeView, setActiveView] = useState('timeline');
-  const [collapsed, setCollapsed] = useState(false);
+  const [collapsed, setCollapsed] = useState(true);
   const [placePickerOpen, setPlacePickerOpen] = useState(false);
   const [datePickerOpen, setDatePickerOpen] = useState(false);
   const currentEvent = events[currentEventIndex] || null;
@@ -238,7 +225,7 @@ const GlobeJourneyInspector = ({
     while (cursor < sortedEvents.length) {
       const current = sortedEvents[cursor];
       const next = sortedEvents[cursor + 1];
-      const isRoundTrip = next &&
+      const isRoundTrip = next && current.event.trip_id === next.event.trip_id &&
         current.event.from_name === next.event.to_name &&
         current.event.to_name === next.event.from_name;
 
@@ -274,32 +261,37 @@ const GlobeJourneyInspector = ({
 
   const activeCityName = selectedCity?.name || currentEvent?.to_name || '';
 
+  const focusAndReturn = (focus, target) => {
+    focus?.(target);
+    setCollapsed(true);
+  };
+
   if (collapsed) {
     return (
       <button
         type="button"
         className="globe-inspector-collapsed glass-panel"
         onClick={() => setCollapsed(false)}
-        aria-label="Show journey scope"
-        title="Show journey scope"
+        aria-label="경로 목록 열기"
+        title="경로 목록 열기"
       >
         <PanelLeftOpen size={18} />
-        <span>Journey scope</span>
+        <span>경로 목록</span>
       </button>
     );
   }
 
   return (
-    <aside className="globe-inspector glass-panel" aria-label="Journey scope">
+    <aside className="globe-inspector glass-panel" aria-label="여행 경로">
       <div className="inspector-header">
         <div>
-          <span className="eyebrow">Journey scope</span>
-          <h2>Route command</h2>
+          <span className="eyebrow">여행 경로</span>
+          <h2>경로 목록</h2>
         </div>
         <div className="inspector-header-actions">
           <div className={`map-status ${mapSummary.coordinateIssues.length ? 'warning' : 'ready'}`}>
             {mapSummary.coordinateIssues.length ? <AlertTriangle size={15} /> : <CheckCircle2 size={15} />}
-            <span>{mapSummary.coordinateIssues.length ? 'Review' : 'Mapped'}</span>
+            <span>{mapSummary.coordinateIssues.length ? '좌표 확인' : '위치 확인됨'}</span>
           </div>
           <button
             type="button"
@@ -309,21 +301,21 @@ const GlobeJourneyInspector = ({
               setPlacePickerOpen(false);
               setCollapsed(true);
             }}
-            aria-label="Hide journey scope"
-            title="Hide journey scope"
+            aria-label="경로 목록 닫기"
+            title="경로 목록 닫기"
           >
             <PanelLeftClose size={16} />
           </button>
         </div>
       </div>
 
-      <section className="scope-filter" aria-label="Globe scope filter">
+      <section className="scope-filter" aria-label="기간과 장소 filter">
         <div className="section-title scope-title">
           <span>
             <Filter size={13} />
-            Globe scope
+            기간과 장소
           </span>
-          <small>{filterSummary.visibleLegs} / {filterSummary.totalLegs} legs</small>
+          <small>{filterSummary.visibleLegs} / {filterSummary.totalLegs}구간</small>
         </div>
 
         <div className="scope-control-row">
@@ -337,7 +329,7 @@ const GlobeJourneyInspector = ({
             }}
           >
             <CalendarDays size={14} />
-            <span>{selectedDateOption?.label || 'All dates'}</span>
+            <span>{selectedDateOption?.label || '전체 기간'}</span>
             <ChevronDown size={13} />
           </button>
 
@@ -351,7 +343,7 @@ const GlobeJourneyInspector = ({
             }}
           >
             <MapPinned size={14} />
-            <span>{selectedPlaceCount ? `${selectedPlaceCount} places` : 'All places'}</span>
+            <span>{selectedPlaceCount ? `${selectedPlaceCount}곳` : '모든 장소'}</span>
           </button>
 
           {filterSummary.isFiltered && (
@@ -359,11 +351,11 @@ const GlobeJourneyInspector = ({
               type="button"
               className="scope-reset-btn"
               onClick={onFilterReset}
-              title="Clear filters"
-              aria-label="Clear filters"
+              title="필터 초기화"
+              aria-label="필터 초기화"
             >
               <X size={14} />
-              <span>Clear</span>
+              <span>초기화</span>
             </button>
           )}
         </div>
@@ -428,7 +420,7 @@ const GlobeJourneyInspector = ({
               className="place-picker-all"
               onClick={() => onFilterChange?.({ places: [] })}
             >
-              All places
+              모든 장소
             </button>
             <div className="place-picker-options">
               {placeOptions.map(option => (
@@ -449,9 +441,9 @@ const GlobeJourneyInspector = ({
       {events.length === 0 ? (
         <div className="empty-map-state">
           <MapPinned size={24} />
-          <p>{filterSummary.totalLegs > 0 ? 'No journey matches this scope.' : 'No odyssey yet.'}</p>
+          <p>{filterSummary.totalLegs > 0 ? '조건에 맞는 여행이 없어요.' : 'No odyssey yet.'}</p>
           {filterSummary.totalLegs > 0 ? (
-            <button type="button" onClick={onFilterReset}>Clear filters</button>
+            <button type="button" onClick={onFilterReset}>필터 초기화</button>
           ) : (
             <button type="button" onClick={onAddTravel}>Add travel</button>
           )}
@@ -467,7 +459,7 @@ const GlobeJourneyInspector = ({
               onClick={() => setActiveView('timeline')}
             >
               <CalendarDays size={14} />
-              Timeline
+              날짜순
             </button>
             <button
               type="button"
@@ -477,7 +469,7 @@ const GlobeJourneyInspector = ({
               onClick={() => setActiveView('places')}
             >
               <MapPinned size={14} />
-              Places
+              장소별
             </button>
           </div>
 
@@ -502,7 +494,7 @@ const GlobeJourneyInspector = ({
                 </div>
               </div>
               <div className="section-title">
-                <span>Visible places</span>
+                <span>방문 장소</span>
                 <small>{mapSummary.cities.filter(city => city.valid).length} placed</small>
               </div>
               <div className="place-list-scroll">
@@ -522,7 +514,7 @@ const GlobeJourneyInspector = ({
                         isCurrentDestination ? 'destination' : '',
                         city.valid ? '' : 'invalid'
                       ].filter(Boolean).join(' ')}
-                      onClick={() => city.valid && onCityFocus(city)}
+                      onClick={() => city.valid && focusAndReturn(onCityFocus, city)}
                       disabled={!city.valid}
                       title={city.valid ? `Focus ${city.name}` : `${city.name} has missing coordinates`}
                     >
@@ -543,7 +535,7 @@ const GlobeJourneyInspector = ({
           ) : (
             <section className="journey-timeline" aria-label="Chronological journey">
               <div className="section-title">
-                <span>Date sequence</span>
+                <span>이동 경로</span>
                 <small>{currentEventIndex + 1} / {events.length}</small>
               </div>
               <div className="timeline-scroll">
@@ -555,7 +547,7 @@ const GlobeJourneyInspector = ({
                       type="button"
                       key={group.key}
                       className={`timeline-row ${group.type} ${isActive ? 'active' : ''}`}
-                      onClick={() => onEventFocus?.(group.indexes[0])}
+                      onClick={() => focusAndReturn(onEventFocus, group.indexes[0])}
                     >
                       <span className="timeline-rail" />
                       <span className="timeline-main">

@@ -1,3 +1,5 @@
+export const SEGMENT_DURATION_MS = 5000;
+
 export const calculateDistance = (lat1, lon1, lat2, lon2) => {
     if (lat1 == null || lon1 == null || lat2 == null || lon2 == null) return 0;
     

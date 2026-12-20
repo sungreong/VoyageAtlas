@@ -1,10 +1,5 @@
+import { ENGINES, enginePower } from './starshipEngines';
 import * as THREE from 'three';
-
-const ENGINE_RINGS = [
-  { count: 20, radius: 44, nodeRadius: 4.1, group: 'fixed' },
-  { count: 10, radius: 27, nodeRadius: 4.9, group: 'gimbal', angleOffset: 0.18 },
-  { count: 3, radius: 12, nodeRadius: 5.7, group: 'core' }
-];
 
 const fitText = (ctx, text, maxWidth) => {
   const value = String(text || '');
@@ -28,55 +23,9 @@ const roundRect = (ctx, x, y, width, height, radius) => {
 
 const clamp01 = (value) => Math.max(0, Math.min(1, value || 0));
 
-const ringEngines = () => ENGINE_RINGS.flatMap((ring) => (
-  Array.from({ length: ring.count }, (_, index) => {
-    const angle = -Math.PI / 2 + (ring.angleOffset || 0) + (Math.PI * 2 * index) / ring.count;
-    return {
-      angle,
-      group: ring.group,
-      radius: ring.nodeRadius,
-      cx: 60 + Math.cos(angle) * ring.radius,
-      cy: 60 + Math.sin(angle) * ring.radius,
-      index
-    };
-  })
-));
-
-const ENGINES = ringEngines();
-
-const getPhaseBand = (progress) => {
-  if (progress < 0.22) return 'boost';
-  if (progress < 0.42) return 'maxq';
-  if (progress < 0.72) return 'coast';
-  return 'entry';
-};
-
-const getEnginePower = (engine, telemetry) => {
-  const throttle = clamp01(telemetry.throttle);
-  const phase = getPhaseBand(telemetry.progress || 0);
-  const steeringAngle = (telemetry.headingRadians || 0) + Math.sin((telemetry.currentLat || 0) * 0.18 + (telemetry.currentLng || 0) * 0.11) * 0.38;
-  const forwardLoad = Math.cos(engine.angle - steeringAngle) * 0.5 + 0.5;
-  const brakingLoad = Math.cos(engine.angle - steeringAngle + Math.PI) * 0.5 + 0.5;
-  const stablePulse = 0.94 + Math.sin((telemetry.currentLat || 0) * 0.09 + (telemetry.currentLng || 0) * 0.07 + engine.index * 2.4) * 0.06;
-
-  let targetPower = 0.08;
-  if (phase === 'boost') {
-    targetPower = engine.group === 'fixed' ? 0.95 : engine.group === 'gimbal' ? 0.88 + forwardLoad * 0.08 : 0.76 + forwardLoad * 0.14;
-  } else if (phase === 'maxq') {
-    targetPower = engine.group === 'fixed' ? 0.55 : engine.group === 'gimbal' ? 0.64 + forwardLoad * 0.2 : 0.76 + forwardLoad * 0.14;
-  } else if (phase === 'coast') {
-    targetPower = engine.group === 'fixed' ? 0.18 : engine.group === 'gimbal' ? 0.36 + forwardLoad * 0.34 : 0.68 + forwardLoad * 0.24;
-  } else {
-    targetPower = engine.group === 'fixed' ? 0.24 + brakingLoad * 0.58 : engine.group === 'gimbal' ? 0.32 + brakingLoad * 0.5 : 0.72 + brakingLoad * 0.22;
-  }
-
-  const floor = engine.group === 'core' ? 0.56 : engine.group === 'gimbal' ? 0.34 : 0.26;
-  return clamp01(Math.max(floor, targetPower * throttle * stablePulse));
-};
-
 const getAveragePower = (group, telemetry) => {
   const groupEngines = ENGINES.filter(engine => engine.group === group);
-  return groupEngines.reduce((total, engine) => total + getEnginePower(engine, telemetry), 0) / groupEngines.length;
+  return groupEngines.reduce((total, engine) => total + enginePower(engine, telemetry), 0) / groupEngines.length;
 };
 
 export const createScreenHudSprite = (width, height) => {
@@ -224,8 +173,9 @@ export const drawStarshipHud = (sprite, telemetry) => {
   ctx.stroke();
 
   ENGINES.forEach((engine) => {
-    const power = getEnginePower(engine, telemetry);
-    ctx.fillStyle = `rgba(244, 247, 240, ${0.16 + power * 0.78})`;
+    const power = enginePower(engine, telemetry);
+    ctx.globalAlpha = .16 + power * .84;
+    ctx.fillStyle = "#fffce5";
     ctx.strokeStyle = power > 0.54 ? 'rgba(255, 238, 199, 0.98)' : 'rgba(255, 226, 168, 0.72)';
     ctx.lineWidth = power > 0.54 ? 2.7 : 2.2;
     ctx.shadowColor = power > 0.54 ? 'rgba(255, 226, 168, 0.9)' : 'rgba(255, 226, 168, 0.32)';
@@ -234,6 +184,7 @@ export const drawStarshipHud = (sprite, telemetry) => {
     ctx.arc(engine.cx, engine.cy, engine.radius, 0, Math.PI * 2);
     ctx.fill();
     ctx.stroke();
+    ctx.globalAlpha = 1;
   });
   ctx.restore();
   ctx.shadowBlur = 0;
