@@ -70,7 +70,7 @@
   font-size: 0.8rem;
   font-family: 'Orbitron', sans-serif;
   letter-spacing: 1px;
-  color: var(--neon-cyan);
+  color: var(--neon-cyan, #89f2de);
   flex: 1;
 }
 
@@ -78,7 +78,7 @@
   font-size: 0.75rem;
   background: rgba(0, 255, 238, 0.15);
   border: 1px solid rgba(0, 255, 238, 0.3);
-  color: var(--neon-cyan);
+  color: var(--neon-cyan, #89f2de);
   border-radius: 12px;
   padding: 2px 10px;
   font-family: 'Orbitron', sans-serif;
@@ -119,17 +119,17 @@
 
 .trip-card-select.selected {
   background: rgba(0, 255, 238, 0.08);
-  border-left: 3px solid var(--neon-cyan);
+  border-left: 3px solid var(--neon-cyan, #89f2de);
 }
 
 .trip-card-select.excluded {
   background: transparent;
   border-left: 3px solid rgba(255, 255, 255, 0.06);
-  opacity: 0.45;
+  color:#c0d2df;
 }
 
 .trip-card-select.excluded:hover {
-  opacity: 0.75;
+  color:white;
   background: rgba(255, 255, 255, 0.03);
 }
 
@@ -157,11 +157,6 @@
   border-color: rgba(255, 80, 80, 0.7);
 }
 
-
-.trip-card-check {
-  margin-top: 2px;
-  flex-shrink: 0;
-}
 
 .trip-card-info {
   flex: 1;
@@ -347,3 +342,64 @@
 }
 
 @media (max-width: 980px) { .dm-header { align-items: flex-start; gap: 1rem; } }
+
+
+dialog.modal-content.export-import-modal {
+  width:min(640px,96vw); min-width:0; max-width:96vw; margin:auto; max-height:94dvh;
+  padding:clamp(14px,3vw,26px); box-sizing:border-box; color:#eefafa;
+  border:1px solid #395a66; background:#0c1d28; box-shadow:0 25px 100px #02091188;
+  font:1rem/1.5 var(--font-main); overscroll-behavior:contain;
+}
+.export-import-modal::backdrop { background:#010811bc; }
+.export-import-modal .dm-header { padding-bottom:12px; margin-bottom:12px; align-items:center; border-color:#2b4954; }
+.export-import-modal .dm-header h2 { font:700 21px var(--font-main); text-shadow:none; letter-spacing:0; }
+.export-import-modal .transfer-nav { display:flex; gap:6px; margin-bottom:18px; }
+.transfer-nav button { flex:1; border:0; border-bottom:2px solid transparent; color:#bad2dc; background:none;
+  min-height:44px; display:flex; align-items:center; gap:8px; justify-content:center; cursor:pointer; font:600 16px var(--font-main); }
+.transfer-nav button[aria-pressed=true] { border-color:#89f2de; color:#89f2de; background:#123641; }
+.export-import-modal .format-toggle,.export-import-modal .detail-toggle { flex-wrap:wrap; }
+.export-import-modal .epm-date-field,.export-import-modal .portability-section { min-width:0; }
+.export-import-modal .epm-date-row { grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); }
+.export-import-modal .epm-date-input { min-width:0; box-sizing:border-box; }
+.export-import-modal :focus-visible { outline:2px solid #96eede; outline-offset:2px; }
+@media(max-width:480px){
+ .export-import-modal .epm-date-row { display:flex; flex-direction:column; align-items:stretch; }
+ .export-import-modal .epm-date-sep { display:none; }
+ .export-import-modal .format-btn { min-width:0; padding:8px 4px; }
+}
+
+.export-import-modal .transfer-icon { display:flex; }
+.export-import-modal .epm-date-row { display:grid; gap:8px; align-items:end; }
+.export-import-modal .epm-date-field {display:grid;gap:6px;}
+.export-import-modal .epm-date-input { width:100%; font:15px var(--font-main); border-radius:7px; padding:8px; background:#102634; border:1px solid #476571; min-height:44px; color-scheme:dark; color:white; }
+.export-import-modal .epm-date-hint-row {margin-bottom:10px;color:#bed0df;font-size:13px;}
+.export-import-modal .epm-date-sep {padding-bottom:10px;}
+@media(max-width:480px){.export-import-modal .epm-date-row{grid-template-columns:1fr;}}
+
+
+.export-import-modal .export-sub-label,
+.export-import-modal .epm-sub-label,
+.export-import-modal .neon-label {
+  display:flex; align-items:center; gap:8px; color:#dcf5f4;
+  font:600 1rem/1.5 var(--font-main); letter-spacing:normal;
+}
+.export-import-modal .epm-date-hint-row { display:flex; align-items:center; justify-content:space-between; font-size:.875rem; gap:8px; }
+.export-import-modal .epm-clear-btn { color:#92e8dc; font:inherit; background:none; border:none; cursor:pointer; flex:none; }
+.export-import-modal .trip-select-all-row { width:100%; border:0; color:#94ece0; text-align:left; }
+.export-import-modal .trip-select-all-label,
+.export-import-modal .trip-count-badge { font:600 .875rem/1.5 var(--font-main); letter-spacing:normal; }
+.export-import-modal .trip-card-select input { margin:2px 0; flex:none; width:18px; height:18px; accent-color:#87e6d8; }
+.export-import-modal .trip-card-title { font-size:.9375rem; white-space:normal; }
+.export-import-modal .trip-card-dates, .export-import-modal .trip-empty { color:#bfd6e2; font-size:.875rem; }
+.export-import-modal .dest-tag { font-size:.8125rem; white-space:normal; }
+.export-import-modal .export-controls { padding:clamp(10px,3vw,20px); gap:18px; }
+.export-import-modal .export-controls :is(.format-btn,.detail-btn,.wide-btn) {
+  min-height:44px; font:600 .9375rem/1.4 var(--font-main); letter-spacing:normal;
+  min-width:0; padding:8px 4px; gap:6px; color:#cee4ef;
+}
+.export-import-modal .export-controls button.active { background:#16444a; border-color:#6cdbca; color:#a4f5e9; }
+.export-import-modal .export-controls .wide-btn {
+  color:#082528; background:#88e9d9; border-radius:9px; min-height:48px; font-size:1rem;
+}
+.export-import-modal svg { flex:none; }
+@media (max-width:380px) { .export-import-modal .format-btn svg { display:none; } }
